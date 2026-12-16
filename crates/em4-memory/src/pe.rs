@@ -21,6 +21,11 @@ const COFF_HEADER_SIZE: usize = 20;
 const COFF_SIZE_OF_OPTIONAL_HEADER: usize = 16;
 const COFF_CHARACTERISTICS: usize = 18;
 const COFF_MACHINE: usize = 0;
+const COFF_NUMBER_OF_SECTIONS: usize = 2;
+const SECTION_HEADER_SIZE: usize = 40;
+const SECTION_NAME_LEN: usize = 8;
+/// Section added by the Steam copy-protection wrapper (SteamStub).
+const STEAM_STUB_SECTION: &[u8] = b".bind";
 /// Offset of the `CheckSum` field inside the optional header (PE32 and PE32+).
 const OPTIONAL_CHECKSUM: usize = 64;
 
@@ -74,6 +79,7 @@ pub struct PeImage {
     format: PeFormat,
     characteristics_offset: usize,
     checksum_offset: usize,
+    steam_stub: bool,
 }
 
 impl PeImage {
@@ -110,13 +116,31 @@ impl PeImage {
         let checksum_offset = optional + OPTIONAL_CHECKSUM;
         read_u32(&data, checksum_offset).ok_or(PeError::Truncated)?;
 
+        let section_count =
+            read_u16(&data, coff + COFF_NUMBER_OF_SECTIONS).ok_or(PeError::Truncated)? as usize;
+        let sections = optional + usize::from(optional_size);
+        let steam_stub = (0..section_count).any(|i| {
+            slice(&data, sections + i * SECTION_HEADER_SIZE, SECTION_NAME_LEN)
+                .is_some_and(|name| section_name_is(name, STEAM_STUB_SECTION))
+        });
+
         Ok(Self {
             data,
             machine,
             format,
             characteristics_offset,
             checksum_offset,
+            steam_stub,
         })
+    }
+
+    /// `true` if the image carries the Steam copy-protection wrapper.
+    ///
+    /// The wrapper validates the executable's headers when the game starts, so
+    /// *any* header edit (including the Large Address Aware flag) makes the game
+    /// exit immediately. Such files must not be patched.
+    pub fn has_steam_stub(&self) -> bool {
+        self.steam_stub
     }
 
     pub fn machine(&self) -> u16 {
@@ -182,6 +206,11 @@ impl PeImage {
     pub fn bytes(&self) -> &[u8] {
         &self.data
     }
+}
+
+/// Compares a NUL-padded section name with `expected`.
+fn section_name_is(name: &[u8], expected: &[u8]) -> bool {
+    name.starts_with(expected) && name[expected.len()..].iter().all(|&b| b == 0)
 }
 
 fn slice(data: &[u8], offset: usize, len: usize) -> Option<&[u8]> {
@@ -287,6 +316,14 @@ mod tests {
         let data = PeBuilder::new().build();
         let cut = data[..0x80 + 24 + 10].to_vec();
         assert_eq!(PeImage::parse(cut).unwrap_err(), PeError::Truncated);
+    }
+
+    #[test]
+    fn detects_the_steam_wrapper_section() {
+        let plain = PeImage::parse(PeBuilder::new().build()).unwrap();
+        assert!(!plain.has_steam_stub());
+        let wrapped = PeImage::parse(PeBuilder::new().steam_stub().build()).unwrap();
+        assert!(wrapped.has_steam_stub());
     }
 
     #[test]

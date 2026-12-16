@@ -8,7 +8,7 @@ nothing is downloaded at run time.
 
 | Feature | What it does |
 |---|---|
-| **Memory patch** | Sets the *Large Address Aware* flag so the 32-bit game can use up to 4 GB instead of 2 GB (fixes "out of memory" crashes). Keeps the PE checksum valid, writes an atomic never-overwritten `<name>_backup.exe` first, can restore or unpatch. |
+| **Memory patch** | Sets the *Large Address Aware* flag so the 32-bit game can use up to 4 GB instead of 2 GB (fixes "out of memory" crashes). **Not for the Steam exe** (copy-protection wrapper, see below); it is refused there. Keeps the PE checksum valid, writes an atomic never-overwritten `<name>_backup.exe` first, can restore or unpatch. |
 | **Widescreen fix** | Our own in-process plugin: custom/desktop resolution, windowed mode, aspect-correct FOV, centered or stretched menu/HUD with matching mouse mapping. Installs as `dinput8.dll` (and loads other `scripts\*.asi`), or as `scripts\em4-widescreen.asi` next to a foreign ASI loader. Settings are edited in the UI. |
 | **Mod manager** | Install mods from `.zip` / `.7z` / `.rar` or a folder (layout auto-detected, zip-slip safe, rollback on failure), list, uninstall, and start the game with `-mod`. |
 
@@ -61,8 +61,10 @@ and embedded into the suite (set `EM4_ASI_DLL` to embed a prebuilt DLL instead).
   26 writes and the game then reports the requested resolution). **Rendering, menu/HUD centering and mouse hit-testing
   on ultra-wide screens still need a human with the full game.** Other executable builds are refused rather than guessed.
 - The 7z/RAR path uses Windows' built-in `tar.exe`; only ZIP and corrupt-archive handling were exercised in tests.
-- The Steam executable is wrapped by a copy-protection stub; the plugin handles this by deferring its patch until
-  the code is unpacked. I did not verify that Steam accepts an exe with the memory patch applied on top.
+- **The memory patch does not work on the Steam executable.** Steam wraps `Em4.exe` in a copy-protection stub that checks the
+  file's header: any change, including the Large Address Aware flag, makes the game exit at once (verified: exit code 51).
+  The suite detects the wrapper and refuses to patch it. The memory patch is for non-Steam executables (e.g. CD / DRM-free builds).
+  The widescreen plugin does not touch the exe and works with the Steam version (it defers its patch until the wrapper has unpacked the code).
 - The GUI was started and inspected, but not every button was clicked through.
 
 ## Credits

@@ -8,7 +8,7 @@ zur Laufzeit wird nichts heruntergeladen.
 
 | Funktion | Beschreibung |
 |---|---|
-| **Speicher-Patch** | Setzt das *Large-Address-Aware*-Flag: das 32-Bit-Spiel nutzt bis zu 4 statt 2 GB (gegen „Out of Memory“-Abstürze). Prüfsumme bleibt gültig, vorher entsteht atomar eine nie überschriebene `<name>_backup.exe`; Wiederherstellen und Entfernen möglich. |
+| **Speicher-Patch** | Setzt das *Large-Address-Aware*-Flag: das 32-Bit-Spiel nutzt bis zu 4 statt 2 GB (gegen „Out of Memory“-Abstürze). **Nicht für die Steam-Exe** (Kopierschutz-Wrapper, siehe unten); dort wird abgelehnt. Prüfsumme bleibt gültig, vorher entsteht atomar eine nie überschriebene `<name>_backup.exe`; Wiederherstellen und Entfernen möglich. |
 | **Widescreen-Fix** | Eigenes Plugin im Spielprozess: freie bzw. Desktop-Auflösung, Fenstermodus, korrektes FOV, Menü/HUD zentriert oder gestreckt inkl. passender Mausabbildung. Installation als `dinput8.dll` (lädt auch andere `scripts\*.asi`) oder als `scripts\em4-widescreen.asi` neben einem fremden ASI-Loader. Einstellungen in der Oberfläche. |
 | **Mod-Verwaltung** | Mods aus `.zip` / `.7z` / `.rar` oder Ordner installieren (Layout automatisch erkannt, Zip-Slip-sicher, Rollback bei Fehlern), auflisten, entfernen und das Spiel mit `-mod` starten. |
 
@@ -35,8 +35,10 @@ cargo test --workspace
   Auflösung). **Bildausgabe, Menü-/HUD-Zentrierung und Mausposition auf Ultrawide muss ein Mensch mit dem Vollspiel prüfen.**
   Andere Exe-Versionen werden abgelehnt statt geraten.
 - 7z/RAR laufen über das in Windows eingebaute `tar.exe`; getestet sind ZIP und defekte Archive.
-- Die Steam-Exe ist durch einen Kopierschutz-Stub verpackt; das Plugin wartet daher, bis der Code entpackt ist.
-  Nicht geprüft: ob Steam eine Exe mit zusätzlichem Speicher-Patch akzeptiert.
+- **Der Speicher-Patch funktioniert nicht mit der Steam-Exe.** Steam verpackt `Em4.exe` in einen Kopierschutz-Stub, der den Header
+  prüft: jede Änderung, auch das Large-Address-Aware-Flag, beendet das Spiel sofort (geprüft: Exit-Code 51). Die Suite erkennt den
+  Wrapper und patcht ihn nicht. Der Speicher-Patch ist für Exen ohne Steam-Wrapper gedacht (z. B. CD-Version).
+  Das Widescreen-Plugin fasst die Exe nicht an und läuft auch mit der Steam-Version.
 - Die Oberfläche wurde gestartet und angesehen, aber nicht jeder Knopf durchgeklickt.
 
 ## Danksagung

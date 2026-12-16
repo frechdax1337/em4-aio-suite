@@ -59,6 +59,7 @@ strings! {
     MemUnpatch => "Remove patch (no backup)", "Patch entfernen (ohne Sicherung)";
     MemNoExe => "No game executables (em4.exe, Em4Deluxe.exe) found in the game folder.", "Keine Spiel-Programmdateien (em4.exe, Em4Deluxe.exe) im Spielordner gefunden.";
     MemStatusLine => "{}: large address aware: {}, backup present: {}", "{}: Large Address Aware: {}, Sicherung vorhanden: {}";
+    MemSteamStub => "{}: protected by the Steam wrapper, cannot be patched (header changes stop the game from starting). The widescreen fix still works.", "{}: durch den Steam-Wrapper geschützt, nicht patchbar (Header-Änderungen verhindern den Spielstart). Der Widescreen-Fix funktioniert trotzdem.";
     MemStatusError => "{}: cannot be read ({})", "{}: nicht lesbar ({})";
 
     // Widescreen fix

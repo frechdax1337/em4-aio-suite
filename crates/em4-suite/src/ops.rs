@@ -140,6 +140,7 @@ pub fn memory_status(lang: Lang, game: &GameInstall) -> Vec<String> {
         .map(|exe| {
             let name = exe.file_name().unwrap_or_default().to_string_lossy();
             match patcher::inspect(exe) {
+                Ok(info) if info.steam_stub => tr_args(lang, Key::MemSteamStub, &[&name]),
                 Ok(info) => tr_args(
                     lang,
                     Key::MemStatusLine,

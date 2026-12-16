@@ -23,6 +23,8 @@ pub enum Error {
     },
     /// The image is not a 32-bit x86 executable, so there is nothing to patch.
     Not32BitX86(PathBuf),
+    /// The executable is wrapped by Steam's copy protection, which rejects any header change.
+    SteamStub(PathBuf),
     /// `restore` was asked for, but no backup file exists.
     NoBackup(PathBuf),
 }
@@ -32,6 +34,13 @@ impl fmt::Display for Error {
         match self {
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
             Self::InvalidPe { path, reason } => write!(f, "{}: {reason}", path.display()),
+            Self::SteamStub(path) => {
+                write!(
+                    f,
+                    "{}: Steam-protected executable, cannot be patched",
+                    path.display()
+                )
+            }
             Self::Not32BitX86(path) => {
                 write!(f, "{}: not a 32-bit x86 executable", path.display())
             }
@@ -94,6 +103,8 @@ pub struct Inspection {
     pub format: PeFormat,
     pub machine: u16,
     pub is_x86_32bit: bool,
+    /// Wrapped by Steam's copy protection: patching would stop the game from starting.
+    pub steam_stub: bool,
     pub large_address_aware: bool,
     pub checksum_stored: u32,
     pub checksum_computed: u32,
@@ -119,6 +130,7 @@ pub fn inspect(path: &Path) -> Result<Inspection, Error> {
         format: image.format(),
         machine: image.machine(),
         is_x86_32bit: image.is_x86_32bit(),
+        steam_stub: image.has_steam_stub(),
         large_address_aware: image.is_large_address_aware(),
         checksum_stored: image.stored_checksum(),
         checksum_computed: image.computed_checksum(),
@@ -129,6 +141,9 @@ pub fn inspect(path: &Path) -> Result<Inspection, Error> {
 /// Sets the Large Address Aware flag. Idempotent.
 pub fn patch(path: &Path, options: &PatchOptions) -> Result<PatchOutcome, Error> {
     let mut image = load_x86(path)?;
+    if image.has_steam_stub() {
+        return Err(Error::SteamStub(path.to_owned()));
+    }
     if image.is_large_address_aware() {
         return Ok(PatchOutcome::AlreadyPatched);
     }
@@ -351,6 +366,20 @@ mod tests {
             patch(&dir.path().join("missing.exe"), &PatchOptions::default()),
             Err(Error::Io { .. })
         ));
+    }
+
+    #[test]
+    fn steam_wrapped_executables_are_refused_untouched() {
+        let dir = TempDir::new().unwrap();
+        let original = PeBuilder::new().steam_stub().build();
+        let path = exe(&dir, "em4.exe", original.clone());
+        assert!(matches!(
+            patch(&path, &PatchOptions::default()),
+            Err(Error::SteamStub(_))
+        ));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(!dir.path().join("em4_backup.exe").exists());
+        assert!(inspect(&path).unwrap().steam_stub);
     }
 
     #[test]

@@ -11,6 +11,7 @@ pub struct PeBuilder {
     x64: bool,
     valid_checksum: bool,
     laa: bool,
+    steam_stub: bool,
 }
 
 impl PeBuilder {
@@ -19,6 +20,7 @@ impl PeBuilder {
             x64: false,
             valid_checksum: false,
             laa: false,
+            steam_stub: false,
         }
     }
 
@@ -29,6 +31,12 @@ impl PeBuilder {
 
     pub fn with_valid_checksum(mut self) -> Self {
         self.valid_checksum = true;
+        self
+    }
+
+    /// Adds a `.bind` section like the Steam wrapper does.
+    pub fn steam_stub(mut self) -> Self {
+        self.steam_stub = true;
         self
     }
 
@@ -63,6 +71,12 @@ impl PeBuilder {
         data[COFF + 16..COFF + 18].copy_from_slice(&OPTIONAL_SIZE.to_le_bytes());
         data[COFF + 18..COFF + 20].copy_from_slice(&characteristics.to_le_bytes());
         data[OPTIONAL..OPTIONAL + 2].copy_from_slice(&magic.to_le_bytes());
+
+        if self.steam_stub {
+            data[COFF + 2..COFF + 4].copy_from_slice(&1u16.to_le_bytes());
+            let section = OPTIONAL + OPTIONAL_SIZE as usize;
+            data[section..section + 8].copy_from_slice(b".bind\0\0\0");
+        }
 
         if self.valid_checksum {
             let sum = pe_checksum(&data, OPTIONAL + 64);

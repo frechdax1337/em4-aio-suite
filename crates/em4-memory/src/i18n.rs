@@ -102,16 +102,18 @@ pub fn inspection(lang: Lang, path: &Path, info: &Inspection) -> String {
 
     match lang {
         Lang::En => format!(
-            "{}\n  format:               {kind}\n  size:                 {} bytes\n  large address aware:  {}\n  checksum:             {checksum}\n  backup present:       {backup}",
+            "{}\n  format:               {kind}\n  size:                 {} bytes\n  large address aware:  {}\n  checksum:             {checksum}\n  Steam wrapper:        {}\n  backup present:       {backup}",
             path.display(),
             info.size,
-            flag(info.large_address_aware)
+            flag(info.large_address_aware),
+            flag(info.steam_stub)
         ),
         Lang::De => format!(
-            "{}\n  Format:               {kind}\n  Größe:                {} Bytes\n  Large Address Aware:  {}\n  Prüfsumme:            {checksum}\n  Sicherung vorhanden:  {backup}",
+            "{}\n  Format:               {kind}\n  Größe:                {} Bytes\n  Large Address Aware:  {}\n  Prüfsumme:            {checksum}\n  Steam-Wrapper:        {}\n  Sicherung vorhanden:  {backup}",
             path.display(),
             info.size,
-            flag(info.large_address_aware)
+            flag(info.large_address_aware),
+            flag(info.steam_stub)
         ),
     }
 }
@@ -139,6 +141,14 @@ pub fn error(lang: Lang, err: &Error) -> String {
                 path.display()
             )
         }
+        (Error::SteamStub(path), Lang::En) => format!(
+            "{}: protected by the Steam wrapper; it rejects any change to the executable's header, so the game would no longer start. Not patched.",
+            path.display()
+        ),
+        (Error::SteamStub(path), Lang::De) => format!(
+            "{}: durch den Steam-Wrapper geschützt; jede Änderung am Header der Exe verhindert den Spielstart. Nicht gepatcht.",
+            path.display()
+        ),
         (Error::Not32BitX86(path), Lang::En) => {
             format!(
                 "{}: not a 32-bit x86 executable, nothing to patch",
