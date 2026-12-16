@@ -101,6 +101,8 @@ pub enum MemoryAction {
     Info,
     Restore,
     Unpatch,
+    /// Only copy the executable to `<name>_backup.exe`.
+    Backup,
 }
 
 /// Applies `action` to every executable in the game folder.
@@ -126,6 +128,7 @@ fn apply_memory(lang: Lang, exe: &Path, action: MemoryAction) -> Result<String, 
         MemoryAction::Info => i18n::inspection(lang, exe, &patcher::inspect(exe)?),
         MemoryAction::Restore => i18n::restored(lang, exe, &patcher::restore(exe)?),
         MemoryAction::Unpatch => i18n::unpatched(lang, exe, patcher::unpatch(exe)?),
+        MemoryAction::Backup => i18n::backed_up(lang, exe, &patcher::backup(exe)?),
     })
 }
 

@@ -29,6 +29,7 @@ pub enum Action {
     MemoryPatch,
     MemoryRestore,
     MemoryUnpatch,
+    MemoryBackup,
     WidescreenInstall,
     WidescreenUninstall,
     WidescreenLog,
@@ -234,7 +235,10 @@ impl App {
         };
         let lang = self.lang;
         match action {
-            Action::MemoryPatch | Action::MemoryRestore | Action::MemoryUnpatch => {
+            Action::MemoryPatch
+            | Action::MemoryRestore
+            | Action::MemoryUnpatch
+            | Action::MemoryBackup => {
                 self.run_job(self.memory.job(lang, game, action));
             }
             Action::WidescreenInstall => self.run_job(widescreen_tab::install_job(lang, game)),

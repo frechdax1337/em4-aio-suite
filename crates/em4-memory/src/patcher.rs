@@ -187,16 +187,36 @@ pub fn restore(path: &Path) -> Result<PathBuf, Error> {
     Ok(backup)
 }
 
+/// Backs up just the executable as `<name>_backup.exe` without changing anything else.
+///
+/// The source must be a valid PE file. An existing backup is never overwritten, and a
+/// fresh copy is verified byte for byte (a bad copy is deleted and reported).
+pub fn backup(path: &Path) -> Result<BackupStatus, Error> {
+    load(path)?;
+    create_backup(path)
+}
+
 fn create_backup(path: &Path) -> Result<BackupStatus, Error> {
     let backup = backup_path(path);
     if backup.exists() {
         return Ok(BackupStatus::AlreadyExists(backup));
     }
-    fs::copy(path, &backup).map_err(|source| Error::Io {
+    let io_err = |source| Error::Io {
         path: backup.clone(),
         source,
-    })?;
+    };
+    fs::copy(path, &backup).map_err(io_err)?;
+    if !same_content(path, &backup).map_err(io_err)? {
+        let _ = fs::remove_file(&backup);
+        return Err(io_err(io::Error::other(
+            "backup differs from the original, copy removed",
+        )));
+    }
     Ok(BackupStatus::Created(backup))
+}
+
+fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
+    Ok(fs::metadata(a)?.len() == fs::metadata(b)?.len() && fs::read(a)? == fs::read(b)?)
 }
 
 fn load(path: &Path) -> Result<PeImage, Error> {
@@ -380,6 +400,36 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), original);
         assert!(!dir.path().join("em4_backup.exe").exists());
         assert!(inspect(&path).unwrap().steam_stub);
+    }
+
+    #[test]
+    fn backup_only_copies_the_exe_and_never_overwrites() {
+        let dir = TempDir::new().unwrap();
+        let original = PeBuilder::new().steam_stub().build();
+        let path = exe(&dir, "em4.exe", original.clone());
+
+        let backup_file = dir.path().join("em4_backup.exe");
+        assert_eq!(
+            backup(&path).unwrap(),
+            BackupStatus::Created(backup_file.clone())
+        );
+        assert_eq!(fs::read(&backup_file).unwrap(), original);
+        assert_eq!(fs::read(&path).unwrap(), original, "original untouched");
+
+        fs::write(&backup_file, b"older backup").unwrap();
+        assert_eq!(
+            backup(&path).unwrap(),
+            BackupStatus::AlreadyExists(backup_file.clone())
+        );
+        assert_eq!(fs::read(&backup_file).unwrap(), b"older backup");
+    }
+
+    #[test]
+    fn backup_refuses_non_executables() {
+        let dir = TempDir::new().unwrap();
+        let path = exe(&dir, "em4.exe", b"junk".to_vec());
+        assert!(matches!(backup(&path), Err(Error::InvalidPe { .. })));
+        assert!(!dir.path().join("em4_backup.exe").exists());
     }
 
     #[test]

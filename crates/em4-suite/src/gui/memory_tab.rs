@@ -18,6 +18,7 @@ pub struct MemoryTab {
     patch: nwg::Button,
     restore: nwg::Button,
     unpatch: nwg::Button,
+    backup_only: nwg::Button,
 }
 
 impl MemoryTab {
@@ -55,6 +56,13 @@ impl MemoryTab {
             tr(lang, Key::MemUnpatch),
             (390, 202),
             (230, 30),
+        )?;
+        widgets::button(
+            &mut self.backup_only,
+            &self.tab,
+            tr(lang, Key::MemBackupOnly),
+            (10, 242),
+            (150, 30),
         )
     }
 
@@ -63,6 +71,7 @@ impl MemoryTab {
             (self.patch.handle, Action::MemoryPatch),
             (self.restore.handle, Action::MemoryRestore),
             (self.unpatch.handle, Action::MemoryUnpatch),
+            (self.backup_only.handle, Action::MemoryBackup),
         ]
     }
 
@@ -79,6 +88,7 @@ impl MemoryTab {
         self.patch.set_enabled(enabled);
         self.restore.set_enabled(enabled);
         self.unpatch.set_enabled(enabled);
+        self.backup_only.set_enabled(enabled);
     }
 
     /// Job for `action`; the backup option is read from the checkbox now (UI thread).
@@ -95,6 +105,7 @@ impl MemoryTab {
         let action = match action {
             Action::MemoryRestore => MemoryAction::Restore,
             Action::MemoryUnpatch => MemoryAction::Unpatch,
+            Action::MemoryBackup => MemoryAction::Backup,
             _ => MemoryAction::Patch(options),
         };
         move |reporter| reporter.report(&ops::run_memory(lang, &game, action))

@@ -61,6 +61,8 @@ enum MemoryCommand {
     Patch(PatchArgs),
     /// Show the patch status.
     Info,
+    /// Only back up the executable as `<name>_backup.exe` (never overwrites an existing backup).
+    Backup,
     /// Put the backups back.
     Restore,
     /// Clear the flag in place, no backup needed.
@@ -222,6 +224,7 @@ fn memory(lang: Lang, game: &GameInstall, command: &MemoryCommand) -> Outcome {
             dry_run: args.dry_run,
         }),
         MemoryCommand::Info => MemoryAction::Info,
+        MemoryCommand::Backup => MemoryAction::Backup,
         MemoryCommand::Restore => MemoryAction::Restore,
         MemoryCommand::Unpatch => MemoryAction::Unpatch,
     };

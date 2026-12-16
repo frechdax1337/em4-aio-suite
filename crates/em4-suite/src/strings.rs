@@ -55,6 +55,7 @@ strings! {
     // Memory patch
     MemBackup => "Create backup", "Sicherung erstellen";
     MemPatch => "Patch", "Patchen";
+    MemBackupOnly => "Back up exe only", "Nur Exe sichern";
     MemRestore => "Restore from backup", "Aus Sicherung wiederherstellen";
     MemUnpatch => "Remove patch (no backup)", "Patch entfernen (ohne Sicherung)";
     MemNoExe => "No game executables (em4.exe, Em4Deluxe.exe) found in the game folder.", "Keine Spiel-Programmdateien (em4.exe, Em4Deluxe.exe) im Spielordner gefunden.";

@@ -50,6 +50,10 @@ fn backup_line(lang: Lang, status: &BackupStatus) -> String {
     }
 }
 
+pub fn backed_up(lang: Lang, path: &Path, status: &BackupStatus) -> String {
+    format!("{}:\n{}", path.display(), backup_line(lang, status))
+}
+
 pub fn unpatched(lang: Lang, path: &Path, outcome: UnpatchOutcome) -> String {
     let p = path.display();
     match (outcome, lang) {
