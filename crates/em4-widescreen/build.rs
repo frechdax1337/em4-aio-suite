@@ -8,10 +8,15 @@
 //!
 //! Set `EM4_ASI_DLL=<path>` to embed a prebuilt DLL instead.
 
+use sha2::{Digest, Sha256};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+#[path = "src/pe.rs"]
+#[allow(dead_code)]
+mod pe;
 
 const ASI_CRATE: &str = "em4-asi";
 const TARGET: &str = "i686-pc-windows-msvc";
@@ -42,7 +47,9 @@ fn main() {
     let dest = out_dir.join(DLL_NAME);
 
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=src/pe.rs");
     println!("cargo:rerun-if-env-changed=EM4_ASI_DLL");
+    watch_build_config(&manifest_dir);
 
     let built = match env::var_os("EM4_ASI_DLL") {
         Some(prebuilt) => {
@@ -55,18 +62,46 @@ fn main() {
             build_asi(&manifest_dir, &out_dir)
         }
     };
-    if let Err(e) = fs::copy(&built, &dest) {
+    let bytes = match fs::read(&built) {
+        Ok(bytes) => bytes,
+        Err(e) => fail(&format!("cannot read {}: {e}", built.display())),
+    };
+    if let Err(why) = pe::check_plugin_dll(&bytes) {
         fail(&format!(
-            "cannot copy {} to {}: {e}",
-            built.display(),
-            dest.display()
+            "{} is not a usable plugin DLL: {why}",
+            built.display()
         ));
+    }
+    let hash: String = Sha256::digest(&bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    println!(
+        "cargo:warning=embedding {DLL_NAME}: {} bytes, sha256 {hash}",
+        bytes.len()
+    );
+    if let Err(e) = fs::write(&dest, &bytes) {
+        fail(&format!("cannot write {}: {e}", dest.display()));
     }
 }
 
 fn fail(message: &str) -> ! {
     eprintln!("\nerror: em4-widescreen cannot embed the {ASI_CRATE} DLL: {message}\n");
     std::process::exit(1);
+}
+
+/// Re-run when the workspace's dependency or cargo configuration changes: they
+/// influence what the nested build produces.
+fn watch_build_config(manifest_dir: &Path) {
+    let root = manifest_dir.join("..").join("..");
+    for file in [
+        "Cargo.lock",
+        "Cargo.toml",
+        ".cargo/config.toml",
+        ".cargo/config",
+    ] {
+        println!("cargo:rerun-if-changed={}", root.join(file).display());
+    }
 }
 
 /// Re-run when `em4-asi` or a workspace crate it depends on changes.

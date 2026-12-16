@@ -24,6 +24,8 @@ const MAX_ATTEMPTS: usize = 6;
 struct Slot {
     address: usize,
     original: usize,
+    /// What this plugin wrote into the slot; only a slot still holding it is restored.
+    shim: usize,
 }
 
 static SLOTS: Mutex<Vec<Slot>> = Mutex::new(Vec::new());
@@ -69,6 +71,7 @@ pub fn arm(image: &Image) -> usize {
             slots.push(Slot {
                 address: slot as usize,
                 original,
+                shim: shims[i],
             });
             armed += 1;
         }
@@ -76,13 +79,27 @@ pub fn arm(image: &Image) -> usize {
     armed
 }
 
-/// Puts the original imports back.
+/// Puts the original imports back, but only into slots that still hold our
+/// shim: if another module hooked the import after us, its pointer (which may
+/// chain to our shim) must not be overwritten. A shim left in such a chain is
+/// harmless: after `DONE` it only forwards, and the module is pinned.
 fn disarm() {
     let Ok(mut slots) = SLOTS.lock() else { return };
     let base = super::snapshot::main_module_base();
     let mut module = super::memory::LiveModule::new(base);
     for slot in slots.drain(..) {
         let rva = (slot.address - base) as u32;
+        let current = module
+            .read(rva, 4)
+            .ok()
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        if current != Some(slot.shim as u32) {
+            log::line(format!(
+                "import slot {:#010x} was changed by someone else; left as is.",
+                slot.address
+            ));
+            continue;
+        }
         if module.unprotect(&[(rva, 4)]).is_ok() {
             let _ = module.write(rva, &(slot.original as u32).to_le_bytes());
             let _ = module.restore();

@@ -6,7 +6,7 @@
 
 use em4_asi::error::Kind;
 use em4_asi::image::Image;
-use em4_asi::plan::{HookTargets, Plan, Settings};
+use em4_asi::plan::{HookTargets, Plan, Settings, Stage};
 use em4_asi::recognize::{Layout, SETTER_COUNT, recognize};
 use em4_asi::txn::{BufferMemory, MemoryWriter, apply};
 
@@ -344,6 +344,38 @@ fn centred_plan_rewrites_the_expected_places() {
 }
 
 #[test]
+fn writes_are_ordered_by_dependency_not_address() {
+    let (image, l) = layout();
+    let plan = Plan::build(&image, &l, &settings(3440, 1440, true), &targets()).unwrap();
+    assert!(plan.writes.windows(2).all(|p| p[0].stage <= p[1].stage));
+    let n = plan.writes.len();
+    assert!(
+        plan.writes[n - SETTER_COUNT..]
+            .iter()
+            .all(|w| w.stage == Stage::Detour)
+    );
+    // The root call redirect comes right before the detours, after both stubs and every constant.
+    let call = plan
+        .writes
+        .iter()
+        .position(|w| w.stage == Stage::Redirect)
+        .unwrap();
+    assert_eq!(call, n - SETTER_COUNT - 1);
+    let stubs_at = |what: &str| plan.writes.iter().position(|w| w.what == what).unwrap();
+    assert!(stubs_at("root offset stub (x)") < call && stubs_at("root offset stub (y)") < call);
+    assert!(stubs_at("private GUI 1/canvas height") < stubs_at_first_operand(&plan));
+    // The address order would have put the call redirect (RVA ~0x1218) before the stub bodies.
+    assert!(plan.writes[call].rva < plan.writes[stubs_at("root offset stub (x)")].rva);
+}
+
+fn stubs_at_first_operand(plan: &Plan) -> usize {
+    plan.writes
+        .iter()
+        .position(|w| w.stage == Stage::Operand)
+        .unwrap()
+}
+
+#[test]
 fn stretched_plan_only_touches_camera_and_hooks() {
     let (image, l) = layout();
     let plan = Plan::build(&image, &l, &settings(1920, 1080, false), &targets()).unwrap();
@@ -501,6 +533,27 @@ fn relocated_images_are_planned_against_their_real_base() {
     // Absolute operands inside the fixture still say 0x40xxxx, as in an image
     // whose relocations were not applied: recognition must not silently accept it.
     assert!(recognize(&moved).is_err());
+}
+
+#[test]
+fn only_an_engine_host_is_identified() {
+    use em4_asi::recognize::is_emergency4_host;
+    // The fixture imports vision71.dll!...VisRenderer_cl but not vBase71.dll: not enough.
+    assert!(!is_emergency4_host(&image()));
+    // Add a vBase71.dll import descriptor and it becomes a positive identification.
+    let mut bytes = fixture();
+    let desc = (RDATA + 0x400 + 20) as usize;
+    let put = |b: &mut Vec<u8>, at: usize, v: u32| b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    put(&mut bytes, desc, RDATA + 0x4F0); // INT
+    put(&mut bytes, desc + 12, RDATA + 0x500); // dll name
+    put(&mut bytes, desc + 16, RDATA + 0x310); // IAT
+    put(&mut bytes, (RDATA + 0x4F0) as usize, RDATA + 0x520);
+    bytes[(RDATA + 0x500) as usize..][..10].copy_from_slice(b"vBase71.dl");
+    bytes[(RDATA + 0x50A) as usize..][..2].copy_from_slice(b"l\0");
+    bytes[(RDATA + 0x522) as usize..][..8].copy_from_slice(b"?Foo@@Y\0");
+    assert!(is_emergency4_host(
+        &Image::from_mapped(bytes, BASE).unwrap()
+    ));
 }
 
 #[test]

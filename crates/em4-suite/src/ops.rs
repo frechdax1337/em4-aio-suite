@@ -208,15 +208,65 @@ pub fn mods_uninstall(lang: Lang, game: &GameInstall, name: &str) -> Report {
     }
 }
 
-/// Starts the game, with `mod_name` if given. Does not wait for the game to exit.
+/// Starts the game, with `mod_name` if given, and says how. Does not wait for it to exit.
 pub fn launch_game(lang: Lang, game: &GameInstall, mod_name: Option<&str>) -> Report {
     match mods::launch(game, mod_name) {
-        Ok(_child) => {
+        Ok(launched) => {
             let mut report = Report::default();
             report.info(match mod_name {
                 Some(name) => tr_args(lang, Key::ModsLaunchedWith, &[name]),
                 None => tr(lang, Key::ModsLaunched).to_owned(),
             });
+            report.info(tr(lang, launched_key(&launched)));
+            report
+        }
+        Err(err) => Report::from_error(lang, Key::CtxMods, &err, mods_denied(&err)),
+    }
+}
+
+fn launched_key(launched: &mods::Launched) -> Key {
+    match launched {
+        mods::Launched::Process(_) => Key::LaunchedDirect,
+        mods::Launched::Steam => Key::LaunchedSteam,
+    }
+}
+
+/// A one-line note if this installation has to be started through Steam.
+pub fn launch_note(lang: Lang, game: &GameInstall) -> Option<&'static str> {
+    (mods::launch_method(game) == mods::LaunchMethod::Steam).then(|| tr(lang, Key::SteamNote))
+}
+
+fn shortcut_kind_key(kind: mods::ShortcutKind) -> Key {
+    match kind {
+        mods::ShortcutKind::Lnk => Key::ShortcutLnk,
+        mods::ShortcutKind::Url => Key::ShortcutUrl,
+    }
+}
+
+/// Creates a launch shortcut for `mod_name` in `dir` (default: the Desktop).
+pub fn create_shortcut(
+    lang: Lang,
+    game: &GameInstall,
+    mod_name: &str,
+    dir: Option<&Path>,
+) -> Report {
+    let Some(dir) = dir
+        .map(Path::to_path_buf)
+        .or_else(crate::shell::desktop_dir)
+    else {
+        return Report::from_error(lang, Key::CtxMods, &tr(lang, Key::ShortcutNoDesktop), false);
+    };
+    match mods::create_shortcut(game, Some(mod_name), &dir) {
+        Ok(shortcut) => {
+            let mut report = Report::default();
+            report.info(tr_args(
+                lang,
+                Key::ShortcutCreated,
+                &[
+                    &shortcut.path.display().to_string(),
+                    tr(lang, shortcut_kind_key(shortcut.kind)),
+                ],
+            ));
             report
         }
         Err(err) => Report::from_error(lang, Key::CtxMods, &err, mods_denied(&err)),
@@ -226,6 +276,15 @@ pub fn launch_game(lang: Lang, game: &GameInstall, mod_name: Option<&str>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_texts_cover_both_methods_and_kinds() {
+        assert_ne!(
+            tr(Lang::En, shortcut_kind_key(mods::ShortcutKind::Lnk)),
+            tr(Lang::En, shortcut_kind_key(mods::ShortcutKind::Url))
+        );
+        assert_eq!(launched_key(&mods::Launched::Steam), Key::LaunchedSteam);
+    }
 
     #[test]
     fn missing_executables_are_reported() {

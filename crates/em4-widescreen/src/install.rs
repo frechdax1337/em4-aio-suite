@@ -3,8 +3,11 @@
 //! The same DLL is installed in one of two ways (see [`Mode`]):
 //! as `dinput8.dll` (proxy mode) when the game folder has no foreign
 //! `dinput8.dll`, otherwise as `scripts/em4-widescreen.asi` for the existing ASI loader.
+//! The plugin's own files are `scripts/em4-widescreen.ini` and `.log` in both modes;
+//! the upstream fix's `Emergency4.WidescreenFix.*` files are never touched.
 
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use em4_core::GameInstall;
@@ -16,8 +19,8 @@ use crate::{Error, InstallReport, Mode, UninstallReport, ini};
 /// Paths relative to the game folder, `/`-separated.
 pub const LOADER: &str = "dinput8.dll";
 pub const ASI: &str = "scripts/em4-widescreen.asi";
-pub const INI: &str = "scripts/Emergency4.WidescreenFix.ini";
-pub const LOG: &str = "scripts/Emergency4.WidescreenFix.log";
+pub const INI: &str = "scripts/em4-widescreen.ini";
+pub const LOG: &str = "scripts/em4-widescreen.log";
 /// The plugin of the original Emergency 4 Widescreen Fix; two patches must not run together.
 const UPSTREAM_ASI: &str = "scripts/Emergency4.WidescreenFix.asi";
 
@@ -30,16 +33,41 @@ if that dinput8.dll is an ASI loader that loads scripts/*.asi files.";
 const UPSTREAM_WARNING: &str = "scripts/Emergency4.WidescreenFix.asi (the original widescreen fix) is installed too. \
 Remove it, otherwise both plugins patch the game.";
 
+/// Called before every filesystem change of a transaction; an error aborts it
+/// (used by tests to inject failures at every step).
+type Hook<'a> = &'a mut dyn FnMut() -> io::Result<()>;
+
 /// Absolute path of a game-relative file.
 pub fn game_path(game: &GameInstall, rel: &str) -> PathBuf {
     game.root().join(rel)
 }
 
-fn io_err(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
-    |source| Error::Io {
+/// An I/O error for `path`. Sharing/access violations get a hint, because the
+/// usual cause is a running game that has the plugin loaded.
+fn file_err(path: &Path, source: io::Error) -> Error {
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+    const LOCK_VIOLATION: i32 = 33;
+    let locked = matches!(
+        source.raw_os_error(),
+        Some(ACCESS_DENIED | SHARING_VIOLATION | LOCK_VIOLATION)
+    );
+    let source = if locked {
+        io::Error::new(
+            source.kind(),
+            format!("{source} - the file is in use or protected; close Emergency 4 and try again"),
+        )
+    } else {
+        source
+    };
+    Error::Io {
         path: path.to_owned(),
         source,
     }
+}
+
+fn io_err(path: &Path) -> impl FnOnce(io::Error) -> Error + '_ {
+    move |source| file_err(path, source)
 }
 
 /// Lowercase hex SHA-256 of `bytes`.
@@ -54,12 +82,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 // State queries
 // ---------------------------------------------------------------------------
 
-/// True if `dinput8.dll` exists and is byte-identical to the one this suite installed.
+/// True if `dinput8.dll` exists and is byte-identical to a loader this suite installed.
 pub fn loader_is_ours(game: &GameInstall) -> bool {
-    let Some(hash) = manifest::read(game).and_then(|m| m.loader_sha256) else {
+    let Some(manifest) = manifest::read(game) else {
         return false;
     };
-    fs::read(game_path(game, LOADER)).is_ok_and(|b| sha256_hex(&b) == hash)
+    fs::read(game_path(game, LOADER)).is_ok_and(|b| manifest.owns_loader(&sha256_hex(&b)))
 }
 
 /// How the plugin is currently installed, if at all.
@@ -74,6 +102,50 @@ pub fn current_mode(game: &GameInstall) -> Option<Mode> {
 }
 
 // ---------------------------------------------------------------------------
+// Crash leftovers and lock checks
+// ---------------------------------------------------------------------------
+
+/// Files this module swaps; the leftovers of an interrupted run live next to them.
+fn managed_paths(game: &GameInstall) -> [PathBuf; 4] {
+    [
+        game_path(game, LOADER),
+        game_path(game, ASI),
+        game_path(game, INI),
+        manifest::path(game),
+    ]
+}
+
+/// Cleans up after an interrupted run: temp files are deleted; a backup whose
+/// original is gone is moved back, any other backup is deleted.
+fn recover_stale(game: &GameInstall) {
+    for path in managed_paths(game) {
+        let _ = fs::remove_file(sibling(&path, ".em4.tmp"));
+        let backup = sibling(&path, ".em4.bak");
+        if !backup.exists() {
+            continue;
+        }
+        if path.exists() {
+            let _ = fs::remove_file(&backup);
+        } else {
+            let _ = fs::rename(&backup, &path);
+        }
+    }
+}
+
+/// Fails early if `path` exists but cannot be opened for writing (or is not a file), which is what a
+/// DLL loaded by a running game looks like. Nothing is modified.
+fn ensure_unlocked(path: &Path) -> Result<(), Error> {
+    if !path.exists() {
+        return Ok(());
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map(drop)
+        .map_err(io_err(path))
+}
+
+// ---------------------------------------------------------------------------
 // Install
 // ---------------------------------------------------------------------------
 
@@ -83,19 +155,33 @@ pub fn current_mode(game: &GameInstall) -> Option<Mode> {
 /// * Foreign `dinput8.dll`: leave it alone, install as `scripts/em4-widescreen.asi`.
 /// * The INI is written only if absent, so user settings survive reinstalls.
 pub fn install_payload(game: &GameInstall, payload: &[u8]) -> Result<InstallReport, Error> {
+    install_payload_hooked(game, payload, &mut || Ok(()))
+}
+
+fn install_payload_hooked(
+    game: &GameInstall,
+    payload: &[u8],
+    hook: Hook,
+) -> Result<InstallReport, Error> {
     if !payload.starts_with(b"MZ") {
         return Err(Error::PayloadMissing);
     }
     let scripts = game.scripts_dir();
     fs::create_dir_all(&scripts).map_err(io_err(&scripts))?;
+    recover_stale(game);
 
-    let proxy = !game_path(game, LOADER).exists() || loader_is_ours(game);
+    let loader = game_path(game, LOADER);
+    let current_hash = fs::read(&loader).ok().map(|b| sha256_hex(&b));
+    let ours = loader_is_ours(game);
+    let proxy = !loader.exists() || ours;
+    let new_hash = sha256_hex(payload);
+
     let mut ops: Vec<Op> = Vec::new();
     let mut report = InstallReport::default();
     let mut installed_files = Vec::new();
 
     if proxy {
-        ops.push(Op::write(game_path(game, LOADER), payload));
+        ops.push(Op::write(loader, payload));
         report.files.push(PathBuf::from(LOADER));
         installed_files.push(LOADER);
         if game_path(game, ASI).exists() {
@@ -116,12 +202,28 @@ pub fn install_payload(game: &GameInstall, payload: &[u8]) -> Result<InstallRepo
         report.warnings.push(UPSTREAM_WARNING.to_owned());
     }
 
-    let manifest = Manifest {
+    let final_manifest = Manifest {
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        loader_sha256: proxy.then(|| sha256_hex(payload)),
+        loader_sha256: if proxy {
+            vec![new_hash.clone()]
+        } else {
+            Vec::new()
+        },
         files: installed_files.into_iter().map(str::to_owned).collect(),
     };
-    apply_ops(&ops, || manifest::write(game, &manifest))?;
+    // While the loader is being swapped the manifest vouches for both the old and
+    // the new file, so an interruption can never make our own loader look foreign.
+    let mut interim = final_manifest.clone();
+    if let Some(old) = current_hash.filter(|_| ours && proxy) {
+        if old != new_hash {
+            interim.loader_sha256.insert(0, old);
+        }
+    }
+    let interim_bytes = interim.serialize().into_bytes();
+    // The manifest goes first: it is swapped in before any file it describes.
+    ops.insert(0, Op::write(manifest::path(game), &interim_bytes));
+
+    apply_ops(&ops, || manifest::write(game, &final_manifest), hook)?;
     Ok(report)
 }
 
@@ -160,16 +262,31 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// Runs the hook; its error is reported against `path`.
+fn tick(hook: &mut dyn FnMut() -> io::Result<()>, path: &Path) -> Result<(), Error> {
+    hook().map_err(io_err(path))
+}
+
 /// Applies all `ops` as one unit, then runs `finish`.
 ///
-/// New files are first written to temp files; old files are moved aside and the
-/// new ones renamed into place. If anything (including `finish`) fails, the
-/// previous state is restored as far as possible.
-fn apply_ops(ops: &[Op], finish: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
+/// Locked files are detected before anything changes. New files are first written
+/// to temp files; old files are moved aside and the new ones renamed into place.
+/// If anything (including `finish`) fails, the previous state is restored.
+fn apply_ops(
+    ops: &[Op],
+    finish: impl FnOnce() -> Result<(), Error>,
+    hook: Hook,
+) -> Result<(), Error> {
+    for op in ops {
+        ensure_unlocked(&op.dest)?;
+    }
     let mut steps: Vec<Step> = Vec::new();
-    let result = stage_all(ops, &mut steps)
-        .and_then(|()| swap_all(&mut steps))
-        .and_then(|()| finish());
+    let result = stage_all(ops, &mut steps, hook)
+        .and_then(|()| swap_all(&mut steps, hook))
+        .and_then(|()| {
+            tick(hook, &ops[0].dest)?;
+            finish()
+        });
     match result {
         Ok(()) => {
             for step in &steps {
@@ -184,7 +301,7 @@ fn apply_ops(ops: &[Op], finish: impl FnOnce() -> Result<(), Error>) -> Result<(
     }
 }
 
-fn stage_all(ops: &[Op], steps: &mut Vec<Step>) -> Result<(), Error> {
+fn stage_all(ops: &[Op], steps: &mut Vec<Step>, hook: Hook) -> Result<(), Error> {
     for op in ops {
         steps.push(Step {
             dest: op.dest.clone(),
@@ -195,20 +312,23 @@ fn stage_all(ops: &[Op], steps: &mut Vec<Step>) -> Result<(), Error> {
         });
         // The step is registered first so a failed write still gets cleaned up.
         if let (Some(data), Some(Step { tmp: Some(tmp), .. })) = (op.data, steps.last()) {
+            tick(hook, tmp)?;
             fs::write(tmp, data).map_err(io_err(tmp))?;
         }
     }
     Ok(())
 }
 
-fn swap_all(steps: &mut [Step]) -> Result<(), Error> {
+fn swap_all(steps: &mut [Step], hook: Hook) -> Result<(), Error> {
     for step in steps {
         if step.dest.exists() {
+            tick(hook, &step.dest)?;
             let _ = fs::remove_file(&step.backup);
             fs::rename(&step.dest, &step.backup).map_err(io_err(&step.dest))?;
             step.backed_up = true;
         }
         if let Some(tmp) = &step.tmp {
+            tick(hook, &step.dest)?;
             fs::rename(tmp, &step.dest).map_err(io_err(&step.dest))?;
             step.placed = true;
         }
@@ -235,9 +355,13 @@ fn rollback(steps: &[Step]) {
 // Uninstall
 // ---------------------------------------------------------------------------
 
-/// Removes the plugin files; `dinput8.dll` only if it is still the one we installed.
+/// Removes the plugin files; `dinput8.dll` only if it is still one we installed.
+///
+/// Only files this suite owns are deleted: our `.asi`, `em4-widescreen.ini/.log`,
+/// the manifest, and `dinput8.dll` if its hash is in the manifest.
 pub fn uninstall(game: &GameInstall) -> Result<UninstallReport, Error> {
     let mut report = UninstallReport::default();
+    recover_stale(game);
     let ours = loader_is_ours(game);
     let manifest_rel = format!("scripts/{}", manifest::FILE_NAME);
 
@@ -247,6 +371,10 @@ pub fn uninstall(game: &GameInstall) -> Result<UninstallReport, Error> {
     }
     targets.push(&manifest_rel);
 
+    // Check every file first so a running game cannot leave a half-removed install.
+    for rel in &targets {
+        ensure_unlocked(&game_path(game, rel))?;
+    }
     for rel in targets {
         let path = game_path(game, rel);
         if path.is_file() {
@@ -270,6 +398,7 @@ pub fn uninstall(game: &GameInstall) -> Result<UninstallReport, Error> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     pub const P1: &[u8] = b"MZ-payload-one";
     pub const P2: &[u8] = b"MZ-payload-two";
@@ -289,20 +418,34 @@ pub(crate) mod tests {
         game_path(game, rel).exists()
     }
 
-    fn leftovers(game: &GameInstall) -> Vec<String> {
-        let mut names = Vec::new();
-        for dir in [game.root().to_owned(), game.scripts_dir()] {
-            for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-                let n = e.file_name().to_string_lossy().into_owned();
-                if n.ends_with(".em4.tmp") || n.ends_with(".em4.bak") {
-                    names.push(n);
+    /// Every file below the game folder with its content.
+    fn snapshot(game: &GameInstall) -> BTreeMap<PathBuf, Vec<u8>> {
+        fn walk(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+            for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, out);
+                } else {
+                    out.insert(path.clone(), fs::read(&path).unwrap_or_default());
                 }
             }
         }
-        names
+        let mut out = BTreeMap::new();
+        walk(game.root(), &mut out);
+        out
     }
 
-    /// Makes the next manifest write fail (its path becomes a directory).
+    fn leftovers(game: &GameInstall) -> Vec<PathBuf> {
+        snapshot(game)
+            .into_keys()
+            .filter(|p| {
+                let n = p.to_string_lossy();
+                n.ends_with(".em4.tmp") || n.ends_with(".em4.bak")
+            })
+            .collect()
+    }
+
+    /// Makes the manifest unwritable (its path becomes a directory).
     fn break_manifest(game: &GameInstall) {
         let path = manifest::path(game);
         let _ = fs::remove_file(&path);
@@ -310,16 +453,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn embedded_payload_is_a_32_bit_dll() {
-        let p = PAYLOAD;
-        assert!(p.len() > 1024, "payload suspiciously small: {}", p.len());
-        assert_eq!(&p[..2], b"MZ");
-        let u16_at = |o: usize| u16::from_le_bytes([p[o], p[o + 1]]);
-        let pe = u32::from_le_bytes([p[0x3c], p[0x3d], p[0x3e], p[0x3f]]) as usize;
-        assert_eq!(&p[pe..pe + 4], b"PE\0\0");
-        assert_eq!(u16_at(pe + 4), 0x014C, "machine must be i386");
-        assert_ne!(u16_at(pe + 22) & 0x2000, 0, "IMAGE_FILE_DLL flag");
-        assert_eq!(u16_at(pe + 24), 0x010B, "PE32 (not PE32+) optional header");
+    fn embedded_payload_is_a_valid_plugin_dll() {
+        crate::pe::check_plugin_dll(PAYLOAD).unwrap();
+        assert!(PAYLOAD.len() > 1024);
     }
 
     #[test]
@@ -335,7 +471,7 @@ pub(crate) mod tests {
 
         let m = manifest::read(&game).unwrap();
         assert_eq!(m.version, env!("CARGO_PKG_VERSION"));
-        assert_eq!(m.loader_sha256.unwrap(), sha256_hex(P1));
+        assert_eq!(m.loader_sha256, [sha256_hex(P1)]);
         assert_eq!(m.files, [LOADER, INI]);
         assert!(leftovers(&game).is_empty());
     }
@@ -345,6 +481,34 @@ pub(crate) mod tests {
         let (_d, game) = game();
         install_payload(&game, PAYLOAD).unwrap();
         assert_eq!(read(&game, LOADER), PAYLOAD);
+    }
+
+    #[test]
+    fn never_touches_upstream_files() {
+        let (_d, game) = game();
+        fs::create_dir_all(game.scripts_dir()).unwrap();
+        for name in [
+            "Emergency4.WidescreenFix.ini",
+            "Emergency4.WidescreenFix.log",
+        ] {
+            fs::write(game.scripts_dir().join(name), b"upstream").unwrap();
+        }
+        install_payload(&game, P1).unwrap();
+        write_log(&game);
+        uninstall(&game).unwrap();
+        for name in [
+            "Emergency4.WidescreenFix.ini",
+            "Emergency4.WidescreenFix.log",
+        ] {
+            assert_eq!(
+                fs::read(game.scripts_dir().join(name)).unwrap(),
+                b"upstream"
+            );
+        }
+    }
+
+    fn write_log(game: &GameInstall) {
+        fs::write(game_path(game, LOG), b"log").unwrap();
     }
 
     #[test]
@@ -360,7 +524,7 @@ pub(crate) mod tests {
         assert_eq!(current_mode(&game), Some(Mode::Asi));
         assert!(!loader_is_ours(&game));
         let m = manifest::read(&game).unwrap();
-        assert_eq!(m.loader_sha256, None);
+        assert!(m.loader_sha256.is_empty());
         assert_eq!(m.files, [ASI, INI]);
     }
 
@@ -375,10 +539,14 @@ pub(crate) mod tests {
         assert_eq!(read(&game, LOADER), P2);
         assert_eq!(read(&game, INI), b"[MAIN]\nResX = 1\n");
         assert!(loader_is_ours(&game), "still ours after update");
-        assert_eq!(manifest::read(&game).unwrap().files, [LOADER, INI]);
+        let m = manifest::read(&game).unwrap();
+        assert_eq!(
+            m.loader_sha256,
+            [sha256_hex(P2)],
+            "only the new hash remains"
+        );
         assert!(leftovers(&game).is_empty());
 
-        // And again with identical content: idempotent.
         install_payload(&game, P2).unwrap();
         assert_eq!(read(&game, LOADER), P2);
     }
@@ -399,7 +567,6 @@ pub(crate) mod tests {
         install_payload(&game, P1).unwrap();
         assert!(exists(&game, ASI));
 
-        // The user removes their own loader; the next install becomes the proxy.
         fs::remove_file(game.root().join(LOADER)).unwrap();
         let report = install_payload(&game, P1).unwrap();
         assert!(report.warnings.is_empty());
@@ -451,7 +618,7 @@ pub(crate) mod tests {
     fn uninstall_proxy_removes_everything_ours() {
         let (_d, game) = game();
         install_payload(&game, P1).unwrap();
-        fs::write(game_path(&game, LOG), b"log").unwrap();
+        write_log(&game);
         let un = uninstall(&game).unwrap();
         assert_eq!(un.removed.len(), 4, "{:?}", un.removed);
         assert!(un.warnings.is_empty());
@@ -509,37 +676,182 @@ pub(crate) mod tests {
         assert!(game.scripts_dir().join("Other.asi").exists());
     }
 
-    #[test]
-    fn failed_install_restores_previous_files() {
-        let (_d, game) = game();
-        install_payload(&game, P1).unwrap();
-        // Loader is not ours any more (manifest unreadable) -> ASI mode; manifest write fails.
-        break_manifest(&game);
-        fs::write(game_path(&game, LOADER), b"previous loader").unwrap();
-        fs::write(game_path(&game, ASI), b"previous asi").unwrap();
+    // ----- failure injection ------------------------------------------------
 
-        let err = install_payload(&game, P2).unwrap_err();
-        assert!(matches!(err, Error::Io { .. }), "{err}");
-        assert_eq!(read(&game, ASI), b"previous asi");
-        assert_eq!(read(&game, LOADER), b"previous loader");
-        assert!(leftovers(&game).is_empty());
+    /// Runs `install_payload_hooked` with a failure injected at every step in turn;
+    /// every failed run must leave the folder byte-identical to its start.
+    fn sweep_failures(setup: impl Fn(&GameInstall), payload: &[u8]) -> usize {
+        for fail_at in 0..100 {
+            let (_d, game) = game();
+            setup(&game);
+            let before = snapshot(&game);
+            let mut calls = 0;
+            let result = install_payload_hooked(&game, payload, &mut || {
+                calls += 1;
+                if calls == fail_at + 1 {
+                    Err(io::Error::other("injected"))
+                } else {
+                    Ok(())
+                }
+            });
+            if result.is_ok() {
+                assert!(calls <= fail_at, "hook point {fail_at} was never reached");
+                assert!(leftovers(&game).is_empty());
+                return fail_at;
+            }
+            assert_eq!(
+                snapshot(&game),
+                before,
+                "state changed after failure at step {fail_at}"
+            );
+        }
+        panic!("install never succeeded");
     }
 
     #[test]
-    fn failed_proxy_install_restores_stale_asi_and_loader() {
+    fn failure_at_any_step_restores_a_fresh_folder() {
+        assert!(sweep_failures(|_| {}, P1) >= 4);
+    }
+
+    #[test]
+    fn failure_at_any_step_restores_an_update_with_stale_asi() {
+        let n = sweep_failures(
+            |g| {
+                install_payload(g, P1).unwrap();
+                fs::write(game_path(g, ASI), b"stale asi").unwrap();
+                fs::write(game_path(g, INI), b"[MAIN]\nResX = 1\n").unwrap();
+            },
+            P2,
+        );
+        assert!(n >= 4);
+    }
+
+    #[test]
+    fn failure_at_any_step_restores_asi_mode_update() {
+        let n = sweep_failures(
+            |g| {
+                fs::write(game_path(g, LOADER), FOREIGN).unwrap();
+                install_payload(g, P1).unwrap();
+            },
+            P2,
+        );
+        assert!(n >= 3);
+    }
+
+    #[test]
+    fn unwritable_manifest_fails_before_anything_changes() {
         let (_d, game) = game();
         install_payload(&game, P1).unwrap();
-        // Proxy mode again (loader ours), a stale asi exists, then the manifest write fails.
-        fs::write(game_path(&game, ASI), b"stale asi").unwrap();
-        let manifest_text = fs::read(manifest::path(&game)).unwrap();
-        // Make the manifest unwritable *after* the loader check by replacing the file
-        // with a directory only for the write: simulate by locking the temp name.
-        fs::create_dir(sibling(&manifest::path(&game), ".em4.tmp")).unwrap();
+        break_manifest(&game);
+        fs::write(game_path(&game, ASI), b"previous asi").unwrap();
+        fs::write(game_path(&game, LOADER), b"previous loader").unwrap();
+        let before = snapshot(&game);
+        assert!(matches!(install_payload(&game, P2), Err(Error::Io { .. })));
+        assert_eq!(snapshot(&game), before);
+    }
 
-        assert!(install_payload(&game, P2).is_err());
-        assert_eq!(read(&game, LOADER), P1, "new loader rolled back");
-        assert_eq!(read(&game, ASI), b"stale asi", "removal rolled back");
-        assert_eq!(fs::read(manifest::path(&game)).unwrap(), manifest_text);
-        assert!(!sibling(&game_path(&game, LOADER), ".em4.tmp").exists());
+    #[test]
+    fn interrupted_update_never_makes_our_loader_foreign() {
+        let (_d, game) = game();
+        install_payload(&game, P1).unwrap();
+        // Crash after the interim manifest was swapped in, before the loader was.
+        let interim = Manifest {
+            version: "x".into(),
+            loader_sha256: vec![sha256_hex(P1), sha256_hex(P2)],
+            files: vec![LOADER.into(), INI.into()],
+        };
+        fs::write(manifest::path(&game), interim.serialize()).unwrap();
+        assert!(loader_is_ours(&game), "old loader still ours");
+        // Crash after the loader was swapped, before the final manifest.
+        fs::write(game_path(&game, LOADER), P2).unwrap();
+        assert!(loader_is_ours(&game), "new loader already ours");
+        assert_eq!(current_mode(&game), Some(Mode::Proxy));
+        // The next install finishes the job.
+        install_payload(&game, P2).unwrap();
+        assert_eq!(
+            manifest::read(&game).unwrap().loader_sha256,
+            [sha256_hex(P2)]
+        );
+    }
+
+    #[test]
+    fn leftovers_of_a_crash_are_cleaned_up_by_the_next_install() {
+        let (_d, game) = game();
+        install_payload(&game, P1).unwrap();
+        // Crash left: loader moved to .bak, a half-written tmp, and a stale .bak.
+        fs::rename(
+            game_path(&game, LOADER),
+            sibling(&game_path(&game, LOADER), ".em4.bak"),
+        )
+        .unwrap();
+        fs::write(sibling(&game_path(&game, LOADER), ".em4.tmp"), b"half").unwrap();
+        fs::write(sibling(&game_path(&game, INI), ".em4.bak"), b"old ini").unwrap();
+
+        install_payload(&game, P2).unwrap();
+        assert_eq!(read(&game, LOADER), P2);
+        assert!(leftovers(&game).is_empty(), "{:?}", leftovers(&game));
+        assert_eq!(
+            read(&game, INI),
+            ini::TEMPLATE.as_bytes(),
+            "present ini wins over stale bak"
+        );
+    }
+
+    #[cfg(windows)]
+    mod locked {
+        use super::*;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        /// Holds `path` open for reading only (no write/delete sharing), which is how
+        /// a DLL loaded by a running process behaves: readable, but not replaceable.
+        fn lock(path: &Path) -> fs::File {
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(path)
+                .unwrap()
+        }
+
+        #[test]
+        fn install_over_a_locked_loader_fails_cleanly() {
+            let (_d, game) = game();
+            install_payload(&game, P1).unwrap();
+            let before = snapshot(&game);
+            let held = lock(&game_path(&game, LOADER));
+            let err = install_payload(&game, P2).unwrap_err();
+            drop(held);
+            assert!(matches!(err, Error::Io { .. }));
+            assert!(err.to_string().contains("close Emergency 4"), "{err}");
+            assert_eq!(snapshot(&game), before);
+            assert!(leftovers(&game).is_empty());
+            // And it works once the game is closed.
+            install_payload(&game, P2).unwrap();
+            assert_eq!(read(&game, LOADER), P2);
+        }
+
+        #[test]
+        fn install_over_a_locked_asi_fails_cleanly() {
+            let (_d, game) = game();
+            fs::write(game_path(&game, LOADER), FOREIGN).unwrap();
+            install_payload(&game, P1).unwrap();
+            let before = snapshot(&game);
+            let held = lock(&game_path(&game, ASI));
+            let err = install_payload(&game, P2).unwrap_err();
+            drop(held);
+            assert!(err.to_string().contains("close Emergency 4"), "{err}");
+            assert_eq!(snapshot(&game), before);
+        }
+
+        #[test]
+        fn uninstall_with_a_locked_loader_removes_nothing() {
+            let (_d, game) = game();
+            install_payload(&game, P1).unwrap();
+            let before = snapshot(&game);
+            let held = lock(&game_path(&game, LOADER));
+            let err = uninstall(&game).unwrap_err();
+            drop(held);
+            assert!(err.to_string().contains("close Emergency 4"), "{err}");
+            assert_eq!(snapshot(&game), before);
+        }
     }
 }

@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 em4-core.workspace = true
+em4-memory.workspace = true
 zip = { version = "2.4", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]

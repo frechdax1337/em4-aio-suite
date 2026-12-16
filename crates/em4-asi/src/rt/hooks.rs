@@ -26,6 +26,32 @@ thread_local! {
     static DEPTH: Cell<u32> = const { Cell::new(0) };
 }
 
+/// Marks one level of setter nesting on this thread for as long as it lives.
+/// `outermost` is true only for the first level. Dropping it (also on an
+/// unwinding exit) always gives the level back.
+struct Nesting {
+    outermost: bool,
+}
+
+impl Nesting {
+    fn enter() -> Self {
+        let outermost = DEPTH
+            .try_with(|d| {
+                let level = d.get().saturating_add(1);
+                d.set(level);
+                level == 1
+            })
+            .unwrap_or(false);
+        Self { outermost }
+    }
+}
+
+impl Drop for Nesting {
+    fn drop(&mut self) {
+        let _ = DEPTH.try_with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
 /// Addresses of the wrappers, in setter order, for the plan's detours.
 pub fn entry_points() -> [u32; SETTER_COUNT] {
     [
@@ -63,23 +89,20 @@ unsafe extern "fastcall" fn wrapper<const N: usize>(this: *mut u8, _edx: u32, ar
     }
     // SAFETY: slot N of the gateway block holds the relocated head of setter N
     // followed by a jump into it, so it behaves exactly like the original.
-    let original: Setter = unsafe { std::mem::transmute(block + N * GATEWAY_SLOT) };
-    let outermost = DEPTH
-        .try_with(|d| {
-            d.set(d.get() + 1);
-            d.get() == 1
-        })
-        .unwrap_or(false);
-    // SAFETY: forwards the caller's own arguments unchanged.
-    let result = unsafe { original(this, 0, arg) };
-    let _ = DEPTH.try_with(|d| d.set(d.get().saturating_sub(1)));
-    if result != 0 && outermost {
-        if let Some(policy) = policy() {
-            // SAFETY: `this` is the CVar the engine just assigned.
-            unsafe { enforce(this, policy) };
+    let original: Setter =
+        unsafe { std::mem::transmute(block.wrapping_add(N.wrapping_mul(GATEWAY_SLOT))) };
+    let level = Nesting::enter();
+    {
+        // SAFETY: forwards the caller's own arguments unchanged.
+        let result = unsafe { original(this, 0, arg) };
+        if result != 0 && level.outermost {
+            if let Some(policy) = policy() {
+                // SAFETY: `this` is the CVar the engine just assigned.
+                unsafe { enforce(this, policy) };
+            }
         }
+        result
     }
-    result
 }
 
 /// Forces the numeric views of `object` if it is one of the overridden CVars.

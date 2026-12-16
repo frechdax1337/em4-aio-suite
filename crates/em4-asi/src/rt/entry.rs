@@ -66,7 +66,7 @@ pub extern "system" fn DirectInput8Create(
 ) -> i32 {
     guarded(|| {
         if let Some(p) = paths() {
-            if p.mode == Mode::Proxy {
+            if p.mode == Mode::Proxy && bootstrap::host_is_emergency4() {
                 loader::load_plugins_once(&p.dir);
             }
         }

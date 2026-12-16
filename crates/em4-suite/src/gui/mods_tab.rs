@@ -24,6 +24,8 @@ pub struct ModsTab {
     open: nwg::Button,
     launch: nwg::Button,
     launch_plain: nwg::Button,
+    shortcut: nwg::Button,
+    note: nwg::Label,
     archive_dialog: nwg::FileDialog,
     folder_dialog: nwg::FileDialog,
 }
@@ -89,6 +91,14 @@ impl ModsTab {
             (290, 260),
             (220, 30),
         )?;
+        widgets::button(
+            &mut self.shortcut,
+            t,
+            tr(lang, Key::ModsShortcut),
+            (520, 260),
+            (150, 30),
+        )?;
+        widgets::label(&mut self.note, t, "", (10, 296), (660, 32))?;
         widgets::open_dialog(
             &mut self.archive_dialog,
             nwg::FileDialogAction::Open,
@@ -112,6 +122,7 @@ impl ModsTab {
             (self.open.handle, Action::ModsOpenFolder),
             (self.launch.handle, Action::ModsLaunch),
             (self.launch_plain.handle, Action::ModsLaunchPlain),
+            (self.shortcut.handle, Action::ModsShortcut),
         ]
     }
 
@@ -125,14 +136,19 @@ impl ModsTab {
             &self.open,
             &self.launch,
             &self.launch_plain,
+            &self.shortcut,
         ] {
             button.set_enabled(enabled);
         }
     }
 
     /// Reloads the list, keeping the selection if the mod still exists. Returns an error text.
-    pub fn refresh(&self, game: Option<&GameInstall>) -> Result<(), String> {
+    pub fn refresh(&self, lang: Lang, game: Option<&GameInstall>) -> Result<(), String> {
         let previous = self.selected();
+        let note = game
+            .and_then(|g| ops::launch_note(lang, g))
+            .unwrap_or_default();
+        self.note.set_text(note);
         let names = match game {
             Some(game) => mods::list(game)
                 .map_err(|e| e.to_string())?

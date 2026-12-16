@@ -12,7 +12,7 @@ use crate::config::{self, Config};
 use crate::error::{Error, Kind, Result};
 use crate::image::Image;
 use crate::plan::{GATEWAY_SLOT, HookTargets, Plan, Settings};
-use crate::recognize::{SETTER_COUNT, recognize};
+use crate::recognize::{SETTER_COUNT, is_emergency4_host, recognize};
 use crate::txn;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,10 +41,36 @@ pub enum Outcome {
 static STARTED: AtomicBool = AtomicBool::new(false);
 static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
 
+/// Whether the host process is Emergency 4. Decided once at start, from the
+/// main module's import table (see [`is_emergency4_host`]); the proxy loader
+/// only runs plugins for such a host.
+static HOST_IS_EM4: AtomicBool = AtomicBool::new(false);
+
+pub fn host_is_emergency4() -> bool {
+    HOST_IS_EM4.load(Ordering::Acquire)
+}
+
 /// Runs the whole sequence once per process.
+///
+/// Nothing observable happens (no log, no directory, no mutex, no hook)
+/// until it is certain this copy will act: host identified, INI valid and
+/// enabled (an invalid INI is the one exception: the user must be told),
+/// and no other copy already owns the process.
 pub fn start(paths: &Paths) {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
+    }
+    let image = match snapshot::main_module() {
+        Ok(image) if is_emergency4_host(&image) => image,
+        _ => return, // not our game: stay completely silent
+    };
+    HOST_IS_EM4.store(true, Ordering::Release);
+    let config = match read_config(paths) {
+        Ok(c) if !c.enabled => return, // switched off: touch nothing
+        other => other,
+    };
+    if another_instance_owns_the_process() {
+        return; // the other copy logs; do not truncate its file
     }
     log::open(&paths.log);
     log::line(format!(
@@ -56,35 +82,27 @@ pub fn start(paths: &Paths) {
         },
         paths.module.display()
     ));
-    let config = match read_config(paths) {
+    let config = match config {
         Ok(c) => c,
         Err(e) => {
             log::line(format!("Initialization stopped: {e}"));
             return;
         }
     };
-    if !config.enabled {
-        log::line("Disabled by the INI (Enabled = 0). No game memory changed.");
-        return;
-    }
-    // Claim the process only when this copy will really patch (a disabled
-    // copy must not block another copy that is enabled).
-    if another_instance_owns_the_process() {
-        log::line("another copy of this plugin already handles this process; nothing to do.");
-        return;
-    }
+    log::line(format!("settings read from {}", paths.ini.display()));
     if let Ok(mut slot) = CONFIG.lock() {
         *slot = Some(config);
     }
-    let image = match snapshot::main_module() {
-        Ok(i) => i,
-        Err(e) => {
-            log::line(format!("Initialization stopped: {e}"));
-            return;
-        }
-    };
     if try_patch(&image) == Outcome::StillPacked {
-        let armed = trigger::arm(&image);
+        // The wrapper unpacks later and our hooks will be called into: keep
+        // this DLL mapped before any shim can point at it.
+        let armed = match pin_this_module() {
+            Ok(()) => trigger::arm(&image),
+            Err(e) => {
+                log::line(format!("Initialization stopped: {e}"));
+                0
+            }
+        };
         if armed == 0 {
             log::line(
                 "Engine code is not available yet and no start-up hook point was found; nothing patched.",
@@ -119,19 +137,16 @@ fn another_instance_owns_the_process() -> bool {
     }
 }
 
+/// A missing INI means defaults; any other read problem is an error (applying
+/// defaults silently could put the game in fullscreen at the wrong size).
 fn read_config(paths: &Paths) -> Result<Config> {
     match std::fs::read(&paths.ini) {
-        Ok(bytes) => {
-            log::line(format!("reading {}", paths.ini.display()));
-            Config::parse(&config::decode_text(&bytes))
-        }
-        Err(_) => {
-            log::line(format!(
-                "{} not found; using defaults.",
-                paths.ini.display()
-            ));
-            Ok(Config::default())
-        }
+        Ok(bytes) => Config::parse(&config::decode_text(&bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(e) => Err(Error::config(format!(
+            "cannot read {}: {e}",
+            paths.ini.display()
+        ))),
     }
 }
 

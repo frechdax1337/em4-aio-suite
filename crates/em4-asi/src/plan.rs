@@ -45,9 +45,27 @@ pub struct HookTargets {
     pub gateway_va: u32,
 }
 
+/// Position of a write in the application order. Writes are applied by
+/// dependency, not by address: whatever a redirect or detour will reach (data
+/// constants, stub bodies, gateways) is in place before the first instruction
+/// that can reach it is changed, so an interrupted plan never leaves a branch
+/// into unwritten space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    /// Constants, immediates and stub bodies nothing branches into yet.
+    Data,
+    /// Instruction operands switched to new constants.
+    Operand,
+    /// A `call` retargeted into a stub.
+    Redirect,
+    /// Six-byte detours into the plugin (last: they activate the hooks).
+    Detour,
+}
+
 /// One byte-exact edit of the game image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Write {
+    pub stage: Stage,
     pub rva: u32,
     pub expected: Vec<u8>,
     pub replacement: Vec<u8>,
@@ -95,11 +113,22 @@ impl<'a> Builder<'a> {
     /// change nothing are dropped; an identical repeat is merged; any other
     /// overlap is a bug in the plan and rejected.
     fn put(&mut self, rva: u32, replacement: Vec<u8>, what: &str) -> Result<()> {
+        self.put_stage(Stage::Data, rva, replacement, what)
+    }
+
+    fn put_stage(
+        &mut self,
+        stage: Stage,
+        rva: u32,
+        replacement: Vec<u8>,
+        what: &str,
+    ) -> Result<()> {
         let expected = self.image.slice(rva, replacement.len())?.to_vec();
         if expected == replacement {
             return Ok(());
         }
         let new = Write {
+            stage,
             rva,
             expected,
             replacement,
@@ -147,7 +176,7 @@ impl Plan {
         }
         let gateways = plan_hooks(&mut b, layout, targets)?;
         let mut writes = b.writes;
-        writes.sort_by_key(|w| w.rva);
+        writes.sort_by_key(|w| (w.stage, w.rva));
         let plan = Plan {
             base: image.base(),
             settings: settings.clone(),
@@ -171,10 +200,10 @@ impl Plan {
     }
 
     /// Structural checks that must hold for any plan: non-empty writes of equal
-    /// expected/replacement length, inside the image, sorted without overlap,
-    /// and the expected bytes equal to the snapshot the plan was built from.
+    /// expected/replacement length, inside the image, the expected bytes equal
+    /// to the snapshot the plan was built from, no two writes overlapping, and
+    /// the application order non-decreasing in [`Stage`].
     pub fn validate(&self, image: &Image) -> Result<()> {
-        let mut previous_end = 0u32;
         for w in &self.writes {
             if w.replacement.is_empty() || w.expected.len() != w.replacement.len() {
                 return Err(Error::plan(format!("malformed write \"{}\"", w.what)));
@@ -186,13 +215,17 @@ impl Plan {
                     image.va(w.rva)
                 )));
             }
-            if w.rva < previous_end {
-                return Err(Error::plan(format!(
-                    "overlapping writes at {:#010x}",
-                    image.va(w.rva)
-                )));
-            }
-            previous_end = w.end();
+        }
+        if self.writes.windows(2).any(|p| p[0].stage > p[1].stage) {
+            return Err(Error::plan("writes are not ordered by dependency stage"));
+        }
+        let mut by_address: Vec<&Write> = self.writes.iter().collect();
+        by_address.sort_by_key(|w| w.rva);
+        if let Some(pair) = by_address.windows(2).find(|p| p[0].end() > p[1].rva) {
+            return Err(Error::plan(format!(
+                "overlapping writes at {:#010x}",
+                image.va(pair[1].rva)
+            )));
         }
         if self.gateways.len() != SETTER_COUNT * GATEWAY_SLOT {
             return Err(Error::plan("gateway block has the wrong size"));
@@ -274,7 +307,12 @@ fn plan_centered_ui(b: &mut Builder<'_>, layout: &Layout, settings: &Settings) -
     )?;
     let private_va = image.va(private_recip).to_le_bytes().to_vec();
     for &operand in &g.vertical_refs {
-        b.put(operand, private_va.clone(), "GUI vertical scale operand")?;
+        b.put_stage(
+            Stage::Operand,
+            operand,
+            private_va.clone(),
+            "GUI vertical scale operand",
+        )?;
     }
 
     // Root element offset: the call that positions the root is redirected to a
@@ -293,7 +331,8 @@ fn plan_centered_ui(b: &mut Builder<'_>, layout: &Layout, settings: &Settings) -
         stubs::set_stack_arg_then_jump(8, canvas.offset_y, stub_y_va, g.root_call_target_va),
         "root offset stub (y)",
     )?;
-    b.put(
+    b.put_stage(
+        Stage::Redirect,
         g.root_call + 1,
         stubs::rel32_operand(image.va(g.root_call), stub_x_va).to_vec(),
         "root position call -> stub",
@@ -319,7 +358,8 @@ fn plan_hooks(b: &mut Builder<'_>, layout: &Layout, targets: &HookTargets) -> Re
             setter_va + SETTER_HEAD.len() as u32,
             GATEWAY_SLOT,
         ));
-        b.put(
+        b.put_stage(
+            Stage::Detour,
             setter,
             stubs::detour6(setter_va, targets.entries[i]).to_vec(),
             "CVar setter hook",

@@ -109,6 +109,14 @@ strings! {
     ModsCount => "{} mod(s) in the Mods folder.", "{} Mod(s) im Mods-Ordner.";
     ModsLaunched => "Game started.", "Spiel gestartet.";
     ModsLaunchedWith => "Game started with mod \"{}\".", "Spiel mit Mod \"{}\" gestartet.";
+    LaunchedDirect => "Started directly.", "Direkt gestartet.";
+    LaunchedSteam => "Started via Steam (steam://run) so the mod argument is kept.", "Über Steam gestartet (steam://run), damit das Mod-Argument erhalten bleibt.";
+    SteamNote => "Note: this installation is started through Steam (steam://run) so the mod argument is kept.", "Hinweis: Diese Installation wird über Steam gestartet (steam://run), damit das Mod-Argument erhalten bleibt.";
+    ModsShortcut => "Create shortcut", "Verknüpfung erstellen";
+    ShortcutCreated => "Shortcut created: {} ({})", "Verknüpfung erstellt: {} ({})";
+    ShortcutLnk => ".lnk, direct launch", ".lnk, direkter Start";
+    ShortcutUrl => ".url, Steam launch", ".url, Start über Steam";
+    ShortcutNoDesktop => "The Desktop folder could not be found; use --dir.", "Der Desktop-Ordner wurde nicht gefunden; --dir verwenden.";
     ModsOpenFailed => "Could not open the folder: {}", "Ordner konnte nicht geöffnet werden: {}";
 }
 

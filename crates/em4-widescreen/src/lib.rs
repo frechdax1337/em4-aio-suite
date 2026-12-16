@@ -12,17 +12,19 @@
 mod ini;
 mod install;
 mod manifest;
+#[cfg(test)]
+mod pe;
 
 use std::fmt;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use em4_core::GameInstall;
 
 use install::{INI, LOG, game_path};
 
-/// Values of the plugin's `scripts/Emergency4.WidescreenFix.ini` `[MAIN]` section.
+/// Values of the `[MAIN]` section of the plugin's `scripts/em4-widescreen.ini`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WidescreenConfig {
     pub enabled: bool,
@@ -64,7 +66,7 @@ pub struct Status {
     pub installed: bool,
     /// How it is installed; `None` if not [`installed`](Self::installed).
     pub mode: Option<Mode>,
-    /// `scripts/Emergency4.WidescreenFix.ini` exists.
+    /// `scripts/em4-widescreen.ini` exists.
     pub ini_present: bool,
     /// A `dinput8.dll` exists that this suite did not install and will not touch.
     pub foreign_loader: bool,
@@ -126,41 +128,40 @@ pub fn status(game: &GameInstall) -> Status {
 
 /// Reads the INI; missing keys fall back to [`WidescreenConfig::default`].
 ///
-/// If no INI exists yet, the defaults are returned.
+/// If no INI exists yet, the defaults are returned. Parsing is as strict as the
+/// plugin's own (e.g. flags must be exactly 0 or 1) and understands UTF-8 and
+/// UTF-16 files.
 pub fn read_config(game: &GameInstall) -> Result<WidescreenConfig, Error> {
     let path = game_path(game, INI);
     match fs::read(&path) {
-        Ok(bytes) => ini::parse(&decode(&path, bytes)?),
+        Ok(bytes) => ini::parse(&ini::decode(&bytes).0),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(WidescreenConfig::default()),
         Err(source) => Err(Error::Io { path, source }),
     }
 }
 
-/// Validates and writes the INI, preserving comments and the license notice.
+/// Validates and writes the INI, preserving comments and everything else.
 ///
-/// Edits the existing file in place (only the values of known keys change); if the
-/// file does not exist it is created from the INI shipped with the release.
+/// Edits the existing file in place (only the values of known keys change; line
+/// endings and the text encoding - UTF-8, UTF-8 with BOM, UTF-16 - are kept). If
+/// the file does not exist it is created from the embedded template.
 pub fn write_config(game: &GameInstall, config: &WidescreenConfig) -> Result<(), Error> {
     ini::validate(config)?;
     let path = game_path(game, INI);
-    let current = match fs::read(&path) {
-        Ok(bytes) => decode(&path, bytes)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => ini::TEMPLATE.to_owned(),
+    let (current, encoding) = match fs::read(&path) {
+        Ok(bytes) => ini::decode(&bytes),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            (ini::TEMPLATE.to_owned(), ini::Encoding::Utf8)
+        }
         Err(source) => return Err(Error::Io { path, source }),
     };
-    let updated = ini::apply(&current, config);
+    let updated = ini::encode(&ini::apply(&current, config), encoding);
     let scripts = game.scripts_dir();
     fs::create_dir_all(&scripts).map_err(|source| Error::Io {
         path: scripts,
         source,
     })?;
-    em4_core::fsutil::write_atomic(&path, updated.as_bytes())
-        .map_err(|source| Error::Io { path, source })
-}
-
-fn decode(path: &Path, bytes: Vec<u8>) -> Result<String, Error> {
-    String::from_utf8(bytes)
-        .map_err(|_| Error::InvalidConfig(format!("{} is not valid UTF-8 text", path.display())))
+    em4_core::fsutil::write_atomic(&path, &updated).map_err(|source| Error::Io { path, source })
 }
 
 /// Installs the embedded plugin. Blocking, no network access.
@@ -180,10 +181,13 @@ pub fn uninstall(game: &GameInstall) -> Result<UninstallReport, Error> {
     install::uninstall(game)
 }
 
-/// Last `max_lines` lines of `scripts/Emergency4.WidescreenFix.log`, if it exists.
+/// Last `max_lines` lines of `scripts/em4-widescreen.log`, if it exists.
 pub fn read_log(game: &GameInstall, max_lines: usize) -> Option<String> {
     let bytes = fs::read(game_path(game, LOG)).ok()?;
-    let text = String::from_utf8_lossy(&bytes);
+    let text = match ini::decode(&bytes) {
+        (_, ini::Encoding::Legacy8Bit) => String::from_utf8_lossy(&bytes).into_owned(),
+        (text, _) => text,
+    };
     let lines: Vec<&str> = text.lines().collect();
     let start = lines.len().saturating_sub(max_lines);
     Some(lines[start..].join("\n"))
@@ -270,11 +274,12 @@ mod tests {
         assert_eq!(read_config(&game).unwrap(), custom());
         let text = fs::read_to_string(game_path(&game, INI)).unwrap();
         assert!(text.contains("Simorss"), "credit comment is kept");
+        assert!(!text.contains("Emergency4.WidescreenFix"));
         assert!(text.contains("\r\n"));
         assert!(
             !game
                 .scripts_dir()
-                .join("Emergency4.WidescreenFix.ini.em4.tmp")
+                .join("em4-widescreen.ini.em4.tmp")
                 .exists()
         );
     }
@@ -324,18 +329,54 @@ mod tests {
     }
 
     #[test]
-    fn read_config_reports_garbage_and_non_utf8() {
+    fn read_config_is_strict_like_the_plugin() {
         let (_d, game) = game();
         fs::create_dir_all(game.scripts_dir()).unwrap();
         let path = game_path(&game, INI);
-        fs::write(&path, "[MAIN]\nResX = wide\n").unwrap();
-        assert!(matches!(read_config(&game), Err(Error::InvalidConfig(_))));
-        fs::write(&path, [0xff, 0xfe, 0x00, 0x80]).unwrap();
-        assert!(matches!(read_config(&game), Err(Error::InvalidConfig(_))));
-        assert!(matches!(
-            write_config(&game, &custom()),
-            Err(Error::InvalidConfig(_))
-        ));
+        for bad in [
+            "ResX = wide",
+            "Enabled = 2",
+            "BaseFOV = 10000",
+            "ResX = 1920;x\nResY = 1080",
+        ] {
+            fs::write(&path, format!("[MAIN]\n{bad}\n")).unwrap();
+            assert!(
+                matches!(read_config(&game), Err(Error::InvalidConfig(_))),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn utf16_ini_is_read_and_rewritten_as_utf16() {
+        let (_d, game) = game();
+        fs::create_dir_all(game.scripts_dir()).unwrap();
+        let path = game_path(&game, INI);
+        let mut bytes = vec![0xFF, 0xFE];
+        bytes.extend(
+            "[MAIN]\r\nResX=800\r\nResY=600\r\n"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        );
+        fs::write(&path, &bytes).unwrap();
+        assert_eq!(read_config(&game).unwrap().res_x, 800);
+
+        write_config(&game, &custom()).unwrap();
+        let after = fs::read(&path).unwrap();
+        assert_eq!(&after[..2], [0xFF, 0xFE]);
+        assert_eq!(read_config(&game).unwrap(), custom());
+    }
+
+    #[test]
+    fn ansi_comments_survive_a_config_write() {
+        let (_d, game) = game();
+        fs::create_dir_all(game.scripts_dir()).unwrap();
+        let path = game_path(&game, INI);
+        fs::write(&path, b"; K\xfchl\r\n[MAIN]\r\nResX = 0\r\nResY = 0\r\n").unwrap();
+        write_config(&game, &custom()).unwrap();
+        let after = fs::read(&path).unwrap();
+        assert!(after.starts_with(b"; K\xfchl\r\n[MAIN]\r\n"));
+        assert_eq!(read_config(&game).unwrap(), custom());
     }
 
     #[test]

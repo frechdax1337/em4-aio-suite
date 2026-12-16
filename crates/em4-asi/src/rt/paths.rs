@@ -10,7 +10,9 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleFileNameW;
 const PROXY_NAME: &str = "dinput8";
 /// Directory (beside the game) that holds INI and log in proxy mode.
 const SCRIPTS: &str = "scripts";
-const BASE_NAME: &str = "Emergency4.WidescreenFix";
+/// INI/log base name in EVERY mode. It deliberately differs from the upstream
+/// fix's `Emergency4.WidescreenFix.*` so the two can never share files.
+const BASE_NAME: &str = "em4-widescreen";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -45,20 +47,16 @@ impl Paths {
         let path = path_of_module(module)?;
         let dir = path.parent()?.to_path_buf();
         let stem = path.file_stem()?.to_string_lossy().to_ascii_lowercase();
-        let (mode, ini, log) = if stem == PROXY_NAME {
-            let scripts = dir.join(SCRIPTS);
-            (
-                Mode::Proxy,
-                scripts.join(format!("{BASE_NAME}.ini")),
-                scripts.join(format!("{BASE_NAME}.log")),
-            )
+        // Proxy mode keeps its files in `scripts\` beside the game; an ASI lives
+        // in `scripts\` already (the installer puts it there) and keeps them
+        // in its own folder. Either way the names are the same.
+        let (mode, home) = if stem == PROXY_NAME {
+            (Mode::Proxy, dir.join(SCRIPTS))
         } else {
-            (
-                Mode::Asi,
-                path.with_extension("ini"),
-                path.with_extension("log"),
-            )
+            (Mode::Asi, dir.clone())
         };
+        let ini = home.join(format!("{BASE_NAME}.ini"));
+        let log = home.join(format!("{BASE_NAME}.log"));
         Some(Paths {
             mode,
             module: path,

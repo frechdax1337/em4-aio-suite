@@ -41,6 +41,7 @@ pub enum Action {
     ModsOpenFolder,
     ModsLaunch,
     ModsLaunchPlain,
+    ModsShortcut,
 }
 
 #[derive(Default)]
@@ -221,6 +222,7 @@ impl App {
             Action::ModsOpenFolder => self.open_mods_folder(),
             Action::ModsLaunch => self.launch(true),
             Action::ModsLaunchPlain => self.launch(false),
+            Action::ModsShortcut => self.create_shortcut(),
             other => self.perform_job(other),
         }
     }
@@ -391,7 +393,7 @@ impl App {
         if let Some(message) = self.widescreen.refresh(lang, game.as_ref()) {
             self.log_error(&message);
         }
-        if let Err(err) = self.mods.refresh(game.as_ref()) {
+        if let Err(err) = self.mods.refresh(lang, game.as_ref()) {
             self.log_error(&format!("{}: {err}", tr(lang, Key::CtxMods)));
         }
         self.apply_enabled();
@@ -436,6 +438,20 @@ impl App {
             None
         };
         let report = ops::launch_game(self.lang, &game, name.as_deref());
+        worker::format_report(self.lang, &report)
+            .iter()
+            .for_each(|line| self.log(line));
+    }
+
+    fn create_shortcut(&self) {
+        let Some(game) = self.require_game() else {
+            return;
+        };
+        let Some(name) = self.mods.selected() else {
+            self.log(tr(self.lang, Key::ModsNoSelection));
+            return;
+        };
+        let report = ops::create_shortcut(self.lang, &game, &name, None);
         worker::format_report(self.lang, &report)
             .iter()
             .for_each(|line| self.log(line));

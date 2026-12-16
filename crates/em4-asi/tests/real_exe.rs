@@ -10,7 +10,7 @@
 
 use em4_asi::error::Kind;
 use em4_asi::image::Image;
-use em4_asi::plan::{GATEWAY_SLOT, HookTargets, Plan, Settings};
+use em4_asi::plan::{GATEWAY_SLOT, HookTargets, Plan, Settings, Stage};
 use em4_asi::recognize::{Layout, SETTER_COUNT, recognize};
 use em4_asi::txn::{BufferMemory, apply};
 use std::path::PathBuf;
@@ -70,6 +70,39 @@ fn settings(w: u32, h: u32, windowed: bool, keep: bool, fov: u32) -> Settings {
         keep_ui_aspect: keep,
         base_fov: fov,
     }
+}
+
+/// Applying in plan order must never leave a branch into unwritten space:
+/// stages never decrease, the five detours are the very last writes, and
+/// nothing overlaps.
+fn assert_dependency_order(plan: &Plan) {
+    assert!(plan.writes.windows(2).all(|p| p[0].stage <= p[1].stage));
+    let n = plan.writes.len();
+    assert!(
+        plan.writes[n - SETTER_COUNT..]
+            .iter()
+            .all(|w| w.stage == Stage::Detour && w.what == "CVar setter hook")
+    );
+    if let Some(call) = plan.writes.iter().position(|w| w.stage == Stage::Redirect) {
+        assert!(
+            plan.writes[..call]
+                .iter()
+                .all(|w| w.stage <= Stage::Operand),
+            "stub bodies and constants precede the call redirect"
+        );
+        assert!(
+            plan.writes[..call]
+                .iter()
+                .any(|w| w.what.starts_with("root offset stub"))
+        );
+    }
+    let mut spans: Vec<(u32, u32)> = plan
+        .writes
+        .iter()
+        .map(|w| (w.rva, w.rva + w.len() as u32))
+        .collect();
+    spans.sort_unstable();
+    assert!(spans.windows(2).all(|p| p[0].1 <= p[1].0));
 }
 
 #[test]
@@ -149,10 +182,8 @@ fn plans_are_valid_for_many_configurations() {
                     .all(|w| w.what == "CVar setter hook" || w.what == "camera aspect ratio")
             );
         }
-        // Sorted and non-overlapping.
-        for pair in plan.writes.windows(2) {
-            assert!(pair[0].rva + pair[0].len() as u32 <= pair[1].rva);
-        }
+        // Dependency order (data/stubs first, redirects, detours last) and no overlap.
+        assert_dependency_order(&plan);
         eprintln!("{}", plan.summary());
     }
 }
@@ -209,5 +240,38 @@ fn a_flipped_signature_byte_means_clean_refusal_with_zero_writes() {
         let result = recognize(&broken);
         assert!(result.is_err(), "{name}: modified code must be refused");
         eprintln!("{name}: refused with: {}", result.unwrap_err());
+    }
+}
+
+#[test]
+fn host_identification_accepts_wrapped_and_unwrapped_images() {
+    use em4_asi::recognize::is_emergency4_host;
+    // The real (possibly encrypted) executable: import names are intact.
+    if let Some(image) = load(&exe_path()) {
+        assert!(
+            is_emergency4_host(&image),
+            "the real game executable must be identified"
+        );
+    }
+    if let Some(image) = unpacked() {
+        assert!(is_emergency4_host(&image));
+    }
+}
+
+#[test]
+fn host_identification_rejects_other_executables() {
+    use em4_asi::recognize::is_emergency4_host;
+    // Any real foreign PE32 on the machine would do; use the game's own helper
+    // DLLs when present (they are x86 PEs that are not the game executable).
+    let dir = exe_path().parent().map(PathBuf::from);
+    for name in ["msvcr71.dll", "dbghelp.dll", "unicows.dll", "LC_API.dll"] {
+        let Some(path) = dir.as_ref().map(|d| d.join(name)) else {
+            continue;
+        };
+        let Some(image) = load(&path) else { continue };
+        assert!(
+            !is_emergency4_host(&image),
+            "{name} is not the game executable"
+        );
     }
 }

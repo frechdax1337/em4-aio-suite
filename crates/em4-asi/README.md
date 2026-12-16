@@ -37,14 +37,21 @@ Rust already emits the undecorated names for these `extern "system"` functions o
 ```text
 <game folder>\Em4.exe
 <game folder>\dinput8.dll                          proxy mode (this DLL)
-<game folder>\scripts\Emergency4.WidescreenFix.ini settings   (proxy mode)
-<game folder>\scripts\Emergency4.WidescreenFix.log written by the plugin
+<game folder>\scripts\em4-widescreen.ini         settings (proxy mode)
+<game folder>\scripts\em4-widescreen.log         written by the plugin
 <game folder>\scripts\*.asi, plugins\*.asi         other ASI plugins, loaded by the proxy
 ```
 
-ASI mode: `x.asi` with `x.ini` / `x.log` beside it. In proxy mode the proxy skips
-`Emergency4.WidescreenFix.asi` and `em4-widescreen.asi` (the feature is embedded) and logs that.
-If the INI is missing, defaults apply (enabled, desktop resolution, fullscreen, centred UI).
+ASI mode: the same names, `em4-widescreen.ini` / `em4-widescreen.log`, in the folder that
+contains the `.asi` (the installer puts it into `scripts\`, so installer and plugin agree). The
+names deliberately differ from the upstream fix's `Emergency4.WidescreenFix.*` so the two never
+share files. The proxy skips `em4-widescreen.asi` and `Emergency4.WidescreenFix.asi` (the feature is
+embedded) and logs that; other plugins load in case-insensitive name order, per folder (`scripts`,
+then `plugins`), and a failing `LoadLibrary` is logged with the Windows error code.
+If the INI is *missing*, defaults apply (enabled, desktop resolution, fullscreen, centred UI); an
+INI that exists but cannot be read, or holds an invalid value, stops initialisation (logged).
+Requires Windows 10 or newer (the Rust standard library imports `bcryptprimitives` /
+`WaitOnAddress`).
 
 ### INI (`[MAIN]`)
 
@@ -79,9 +86,23 @@ So the CVar hooks always catch the engine's config load. If a start is late (e.g
 calls `InitializeASI` after start-up), already constructed CVars are forced directly.
 
 Under the loader lock only memory scans, `VirtualProtect`, file I/O and a display-mode query are
-done; third-party plugins are loaded later, in `DirectInput8Create`. Everything is wrapped so a
-failure logs and leaves the game untouched; a named mutex prevents two copies (e.g. proxy plus an
-`.asi` copy) from patching the same process.
+done; third-party plugins are loaded later, in `DirectInput8Create`.
+
+Failure behaviour: recognition, planning and configuration errors are logged and leave the game
+untouched. Panics are **not** contained: the embedded build uses `panic = "abort"` (workspace
+release default; build with `CARGO_PROFILE_RELEASE_PANIC=abort`), so a bug that panics ends the
+process. The hot paths (hook wrappers, CRT shims) are written without indexing, `unwrap` or
+overflow-prone arithmetic.
+
+Before it does anything observable the plugin identifies the host: the main module must import
+`vBase71.dll` and a `VisRenderer_cl` method from `vision71.dll` (import names survive the
+copy-protection wrapper, so both the encrypted and an unpacked executable pass). In any other
+process it stays silent: no log, no `scripts` folder, no mutex, no hooks, no plugin loading. A
+disabled INI (`Enabled = 0`) likewise touches nothing (no log is written or truncated). The log is
+only opened once this copy will act, after a per-process named mutex was claimed (so a second
+copy, e.g. proxy plus an `.asi`, neither patches twice nor truncates the first copy's log). The DLL
+is pinned before any shim or detour can point into it, and the deferred-start shims restore an
+import slot only if it still holds the plugin's own shim.
 
 ## Design
 
@@ -116,6 +137,8 @@ executable is refused rather than patched twice):
 ### The plan
 
 * camera aspect immediate := `width/height`
+* write order is by dependency, not address (`plan::Stage`): constants and stub bodies, then
+  operand switches, then the call redirect, and the five detours last;
 * five setters: `jmp` into `extern "fastcall"` wrappers (`thiscall` with one stack argument is
   binary-identical to `fastcall(this, edx, arg)`); the replaced first instruction
   (`mov eax, fs:[0]`, 6 position-independent bytes) is copied into a gateway that jumps back.
@@ -148,7 +171,7 @@ restored first. (Upstream additionally "normalises" some older patches; we delib
 ## Building
 
 ```text
-cargo build -p em4-asi --release --target i686-pc-windows-msvc
+CARGO_PROFILE_RELEASE_PANIC=abort cargo build -p em4-asi --release --target i686-pc-windows-msvc
 ```
 
 The VC++ runtime should be linked statically so the DLL has no dependency beyond Windows itself
@@ -164,10 +187,12 @@ Automated (`cargo test -p em4-asi`; also green natively with `--target i686-pc-w
   preserved), enforcement policy, stub encodings, wildcard patterns;
 * `tests/synthetic.rs`: a hand-assembled PE32 containing every anchor shape (no game files
   needed): recognition, plan contents, transactional apply, rollback at **every** write index,
-  flush/unprotect/restore failures, live-byte mismatch, overlap rejection, byte-flip refusal in
+  flush/unprotect/restore failures, live-byte mismatch, overlap rejection, dependency write order,
+  host identification, byte-flip refusal in
   every anchor family, ambiguity, encrypted code, already-patched refusal;
 * `tests/real_exe.rs`: the same against the real executable (`EM4_TEST_EXE`, default Steam path),
-  skipped when absent. The Steam file is encrypted, so recognition tests need an unpacked image
+  skipped when absent (also: positive host identification of the real, encrypted executable and
+  rejection of the game's helper DLLs). The Steam file is encrypted, so recognition tests need an unpacked image
   (`EM4_TEST_EXE_UNPACKED`, e.g. a memory dump written back into a copy of the PE); with the
   encrypted file the test asserts the clean "encrypted or packed" refusal. Run with `--nocapture`
   for the recognised layout and each plan listing;

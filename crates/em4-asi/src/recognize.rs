@@ -129,6 +129,24 @@ pub struct CvarLayout {
     pub bool_setter: u32,
 }
 
+/// Positive identification of the host process: the main module imports the
+/// Vision engine DLLs the game links against (`vision71.dll`, `vBase71.dll`)
+/// and uses the renderer class the camera call belongs to. Import names are
+/// plain data that the copy-protection wrapper leaves intact, so this holds
+/// for the encrypted Steam executable and for an unpacked one alike, and it is
+/// checked *before* the plugin creates a log, a mutex or any hook.
+pub fn is_emergency4_host(image: &Image) -> bool {
+    let imports_from = |dll: &str| {
+        image
+            .imports()
+            .any(|(_, i)| i.dll.eq_ignore_ascii_case(dll))
+    };
+    imports_from("vBase71.dll")
+        && image.imports().any(|(_, i)| {
+            i.dll.eq_ignore_ascii_case("vision71.dll") && i.name.contains("@VisRenderer_cl")
+        })
+}
+
 /// Runs the complete recognition. A failure never has side effects.
 pub fn recognize(image: &Image) -> Result<Layout> {
     recognize_inner(image).map_err(|e| {

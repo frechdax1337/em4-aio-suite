@@ -10,7 +10,7 @@ nothing is downloaded at run time.
 |---|---|
 | **Memory patch** | Sets the *Large Address Aware* flag so the 32-bit game can use up to 4 GB instead of 2 GB (fixes "out of memory" crashes). **Not for the Steam exe** (copy-protection wrapper, see below); it is refused there. Keeps the PE checksum valid, writes an atomic never-overwritten `<name>_backup.exe` first, can restore or unpatch. |
 | **Widescreen fix** | Our own in-process plugin: custom/desktop resolution, windowed mode, aspect-correct FOV, centered or stretched menu/HUD with matching mouse mapping. Installs as `dinput8.dll` (and loads other `scripts\*.asi`), or as `scripts\em4-widescreen.asi` next to a foreign ASI loader. Settings are edited in the UI. |
-| **Mod manager** | Install mods from `.zip` / `.7z` / `.rar` or a folder (layout auto-detected, zip-slip safe, rollback on failure), list, uninstall, and start the game with `-mod`. |
+| **Mod manager** | Install mods from `.zip` / `.7z` / `.rar` or a folder (layout auto-detected, zip-slip safe, rollback on failure), list, uninstall, start the game with `-mod` (via `steam://run` for the Steam version so the argument is kept) and create a desktop shortcut per mod (`.lnk`, or `.url` for Steam). |
 
 ## Use
 
@@ -28,6 +28,7 @@ em4-suite-cli widescreen config --set ResX=2560 --set ResY=1440 --set Windowed=1
 em4-suite-cli widescreen uninstall
 em4-suite-cli mods install "C:\Downloads\SomeMod.zip"
 em4-suite-cli mods launch SomeMod
+em4-suite-cli mods shortcut SomeMod   # desktop shortcut
 ```
 
 ## Build

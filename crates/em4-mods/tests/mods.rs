@@ -777,3 +777,220 @@ fn error_display_is_english_and_informative() {
     );
     assert!(Error::NoExecutable.to_string().contains("executable"));
 }
+
+// ---- launch method, Steam URL, shortcuts ---------------------------------------
+
+use em4_mods::{
+    LaunchMethod, Launched, STEAM_APP_ID, ShortcutKind, create_shortcut, launch_method,
+    steam_run_url,
+};
+
+/// A minimal 32-bit PE; with `steam_stub` it has a `.bind` section like the Steam wrapper.
+fn pe_fixture(steam_stub: bool) -> Vec<u8> {
+    const PE_OFFSET: usize = 0x80;
+    const COFF: usize = PE_OFFSET + 4;
+    const OPTIONAL: usize = COFF + 20;
+    const OPTIONAL_SIZE: u16 = 0xE0;
+    let mut data = vec![0u8; 0x400];
+    data[..2].copy_from_slice(b"MZ");
+    data[0x3C..0x40].copy_from_slice(&(PE_OFFSET as u32).to_le_bytes());
+    data[PE_OFFSET..PE_OFFSET + 4].copy_from_slice(b"PE\0\0");
+    data[COFF..COFF + 2].copy_from_slice(&0x014Cu16.to_le_bytes());
+    data[COFF + 16..COFF + 18].copy_from_slice(&OPTIONAL_SIZE.to_le_bytes());
+    data[COFF + 18..COFF + 20].copy_from_slice(&0x0102u16.to_le_bytes());
+    data[OPTIONAL..OPTIONAL + 2].copy_from_slice(&0x010Bu16.to_le_bytes());
+    if steam_stub {
+        data[COFF + 2..COFF + 4].copy_from_slice(&1u16.to_le_bytes());
+        let section = OPTIONAL + OPTIONAL_SIZE as usize;
+        data[section..section + 8].copy_from_slice(b".bind\0\0\0");
+    }
+    data
+}
+
+fn game_with_pe(dir: &TempDir, steam_stub: bool) -> GameInstall {
+    fs::write(dir.path().join("Em4Deluxe.exe"), pe_fixture(steam_stub)).unwrap();
+    GameInstall::from_root(dir.path())
+}
+
+#[test]
+fn steam_run_url_encoding_table() {
+    let cases: [(Option<&str>, &str); 5] = [
+        (None, "steam://run/757210//-game/"),
+        (Some("Mod"), "steam://run/757210//-game%20-mod%20%22Mod%22/"),
+        (
+            Some("Fuchsburg Modifikation"),
+            "steam://run/757210//-game%20-mod%20%22Fuchsburg%20Modifikation%22/",
+        ),
+        (
+            Some("Größe & Co"),
+            "steam://run/757210//-game%20-mod%20%22Gr%C3%B6%C3%9Fe%20%26%20Co%22/",
+        ),
+        (
+            Some("a-b_c.d~e"),
+            "steam://run/757210//-game%20-mod%20%22a-b_c.d~e%22/",
+        ),
+    ];
+    for (name, expected) in cases {
+        assert_eq!(steam_run_url(name), expected);
+    }
+    assert_eq!(STEAM_APP_ID, 757_210);
+}
+
+#[test]
+fn launch_method_follows_steam_wrapper() {
+    let plain = tempfile::tempdir().unwrap();
+    assert_eq!(
+        launch_method(&game_with_pe(&plain, false)),
+        LaunchMethod::Direct
+    );
+    let wrapped = tempfile::tempdir().unwrap();
+    assert_eq!(
+        launch_method(&game_with_pe(&wrapped, true)),
+        LaunchMethod::Steam
+    );
+}
+
+#[test]
+fn launch_method_is_direct_for_missing_or_unreadable_exe() {
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(
+        launch_method(&GameInstall::from_root(empty.path())),
+        LaunchMethod::Direct
+    );
+    let junk = tempfile::tempdir().unwrap();
+    assert_eq!(launch_method(&game_with_exe(&junk)), LaunchMethod::Direct);
+}
+
+#[test]
+fn steam_launch_validates_before_starting_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    let game = game_with_pe(&dir, true);
+    assert!(matches!(
+        launch(&game, Some("Missing")),
+        Err(Error::NotInstalled(_))
+    ));
+    assert!(matches!(
+        launch(&game, Some("..")),
+        Err(Error::InvalidName(_))
+    ));
+    // The helper type is public and usable by callers.
+    let _ = |l: Launched| matches!(l, Launched::Steam);
+}
+
+#[test]
+fn steam_exe_gets_a_url_shortcut() {
+    let dir = tempfile::tempdir().unwrap();
+    let game = game_with_pe(&dir, true);
+    fs::create_dir_all(game.mods_dir().join("Fuchsburg Modifikation")).unwrap();
+    let out = dir.path().join("desk/top");
+    let sc = create_shortcut(&game, Some("Fuchsburg Modifikation"), &out).unwrap();
+    assert_eq!(sc.kind, ShortcutKind::Url);
+    assert_eq!(sc.path, out.join("Fuchsburg Modifikation.url"));
+    let exe = dir.path().join("Em4Deluxe.exe");
+    assert_eq!(
+        fs::read_to_string(&sc.path).unwrap(),
+        format!(
+            "[InternetShortcut]\r\nURL={}\r\nIconFile={}\r\nIconIndex=0\r\n",
+            steam_run_url(Some("Fuchsburg Modifikation")),
+            exe.display()
+        )
+    );
+    // Replacing an existing shortcut works and leaves no temp file behind.
+    create_shortcut(&game, Some("Fuchsburg Modifikation"), &out).unwrap();
+    assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
+
+    let plain = create_shortcut(&game, None, &out).unwrap();
+    assert_eq!(plain.path, out.join("Emergency 4.url"));
+    assert!(
+        fs::read_to_string(&plain.path)
+            .unwrap()
+            .contains("URL=steam://run/757210//-game/\r\n")
+    );
+}
+
+#[test]
+fn shortcut_refuses_bad_or_missing_mods() {
+    let dir = tempfile::tempdir().unwrap();
+    let game = game_with_pe(&dir, true);
+    let out = dir.path().join("out");
+    assert!(matches!(
+        create_shortcut(&game, Some("Nope"), &out),
+        Err(Error::NotInstalled(_))
+    ));
+    for bad in ["..", "a/b", "CON", "a\"b"] {
+        assert!(
+            matches!(
+                create_shortcut(&game, Some(bad), &out),
+                Err(Error::InvalidName(_))
+            ),
+            "{bad}"
+        );
+    }
+    let bare = GameInstall::from_root(tempfile::tempdir().unwrap().path());
+    assert!(matches!(
+        create_shortcut(&bare, None, &out),
+        Err(Error::NoExecutable)
+    ));
+    assert!(!out.exists(), "nothing is created for rejected requests");
+}
+
+/// Reads `(TargetPath, Arguments, WorkingDirectory, IconLocation)` of a `.lnk` back
+/// through the same COM object; `None` if PowerShell is unavailable.
+fn read_lnk(path: &Path) -> Option<Vec<String>> {
+    const SCRIPT: &str = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; \
+        $s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:EM4_READ); \
+        $s.TargetPath; $s.Arguments; $s.WorkingDirectory; $s.IconLocation";
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
+        .env("EM4_READ", path)
+        .output()
+        .ok()?;
+    out.status.success().then(|| {
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| l.trim_start_matches('\u{feff}').to_owned())
+            .collect()
+    })
+}
+
+#[cfg(windows)]
+#[test]
+fn plain_exe_gets_a_lnk_shortcut() {
+    let dir = tempfile::tempdir().unwrap();
+    let game = game_with_pe(&dir, false);
+    let name = "Größe Mod Ü";
+    fs::create_dir_all(game.mods_dir().join(name)).unwrap();
+    let out = dir.path().join("Desk Top");
+    let sc = match create_shortcut(&game, Some(name), &out) {
+        Ok(sc) => sc,
+        Err(Error::Shortcut(msg)) if msg.contains("could not run") => return, // no PowerShell
+        Err(e) => panic!("{e}"),
+    };
+    assert_eq!(sc.kind, ShortcutKind::Lnk);
+    assert_eq!(sc.path, out.join(format!("{name}.lnk")));
+    assert!(sc.path.is_file());
+
+    let Some(fields) = read_lnk(&sc.path) else {
+        return;
+    };
+    let exe = dir.path().join("Em4Deluxe.exe");
+    let same = |a: &str, b: &Path| {
+        a.trim_end_matches('\\')
+            .eq_ignore_ascii_case(&b.display().to_string())
+    };
+    assert!(same(&fields[0], &exe), "{fields:?}");
+    assert_eq!(fields[1], format!("-game -mod \"{name}\""));
+    assert!(same(&fields[2], dir.path()), "{fields:?}");
+    assert!(
+        fields[3].to_lowercase().ends_with("em4deluxe.exe,0"),
+        "{fields:?}"
+    );
+
+    // A second call replaces the shortcut; no mod gives plain `-game`.
+    create_shortcut(&game, Some(name), &out).unwrap();
+    let plain = create_shortcut(&game, None, &out).unwrap();
+    assert_eq!(plain.path, out.join("Emergency 4.lnk"));
+    if let Some(fields) = read_lnk(&plain.path) {
+        assert_eq!(fields[1], "-game");
+    }
+}

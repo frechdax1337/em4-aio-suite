@@ -10,7 +10,7 @@ zur Laufzeit wird nichts heruntergeladen.
 |---|---|
 | **Speicher-Patch** | Setzt das *Large-Address-Aware*-Flag: das 32-Bit-Spiel nutzt bis zu 4 statt 2 GB (gegen „Out of Memory“-Abstürze). **Nicht für die Steam-Exe** (Kopierschutz-Wrapper, siehe unten); dort wird abgelehnt. Prüfsumme bleibt gültig, vorher entsteht atomar eine nie überschriebene `<name>_backup.exe`; Wiederherstellen und Entfernen möglich. |
 | **Widescreen-Fix** | Eigenes Plugin im Spielprozess: freie bzw. Desktop-Auflösung, Fenstermodus, korrektes FOV, Menü/HUD zentriert oder gestreckt inkl. passender Mausabbildung. Installation als `dinput8.dll` (lädt auch andere `scripts\*.asi`) oder als `scripts\em4-widescreen.asi` neben einem fremden ASI-Loader. Einstellungen in der Oberfläche. |
-| **Mod-Verwaltung** | Mods aus `.zip` / `.7z` / `.rar` oder Ordner installieren (Layout automatisch erkannt, Zip-Slip-sicher, Rollback bei Fehlern), auflisten, entfernen und das Spiel mit `-mod` starten. |
+| **Mod-Verwaltung** | Mods aus `.zip` / `.7z` / `.rar` oder Ordner installieren (Layout automatisch erkannt, Zip-Slip-sicher, Rollback bei Fehlern), auflisten, entfernen, das Spiel mit `-mod` starten (bei der Steam-Version über `steam://run`, damit das Argument erhalten bleibt) und pro Mod eine Desktop-Verknüpfung anlegen (`.lnk`, unter Steam `.url`). |
 
 ## Benutzung
 

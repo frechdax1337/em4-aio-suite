@@ -12,11 +12,11 @@ mod launch;
 mod layout;
 mod manage;
 mod names;
+mod shortcut;
 mod tree;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::Child;
 
 use em4_core::GameInstall;
 
@@ -69,6 +69,8 @@ pub enum Error {
     InvalidName(String),
     /// No game executable found to launch.
     NoExecutable,
+    /// A desktop shortcut could not be created.
+    Shortcut(String),
 }
 
 impl fmt::Display for Error {
@@ -80,6 +82,7 @@ impl fmt::Display for Error {
             Self::NotInstalled(n) => write!(f, "mod `{n}` is not installed"),
             Self::InvalidName(n) => write!(f, "invalid mod name `{n}`"),
             Self::NoExecutable => f.write_str("no game executable found"),
+            Self::Shortcut(m) => write!(f, "could not create shortcut: {m}"),
         }
     }
 }
@@ -103,8 +106,11 @@ impl std::error::Error for Error {
 }
 
 pub use install::STAGING_PREFIX;
-pub use launch::launch_command;
+pub use launch::{
+    LaunchMethod, Launched, STEAM_APP_ID, launch_command, launch_method, steam_run_url,
+};
 pub use names::validate_name;
+pub use shortcut::{Shortcut, ShortcutKind, create_shortcut};
 
 /// Sorted (case-insensitive) mod folders in `<game>/Mods`.
 ///
@@ -133,6 +139,9 @@ pub fn uninstall(game: &GameInstall, name: &str) -> Result<(), Error> {
 }
 
 /// Starts the game, optionally with a mod. Does not wait for it to exit.
-pub fn launch(game: &GameInstall, mod_name: Option<&str>) -> Result<Child, Error> {
+///
+/// A Steam-wrapped executable is started through `steam://run/...` instead of
+/// directly (see [`launch_method`]), since a direct start may drop the arguments.
+pub fn launch(game: &GameInstall, mod_name: Option<&str>) -> Result<Launched, Error> {
     launch::launch(game, mod_name)
 }

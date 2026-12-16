@@ -235,6 +235,7 @@ name = "em4-mods"
 version = "0.2.0"
 dependencies = [
  "em4-core",
+ "em4-memory",
  "tempfile",
  "zip",
 ]

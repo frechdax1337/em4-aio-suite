@@ -115,6 +115,13 @@ enum ModsCommand {
     Launch {
         name: Option<String>,
     },
+    /// Create a launch shortcut for a mod (default: on the Desktop).
+    Shortcut {
+        name: String,
+        /// Folder for the shortcut.
+        #[arg(long, value_name = "FOLDER")]
+        dir: Option<PathBuf>,
+    },
 }
 
 type Outcome = Result<(), String>;
@@ -195,6 +202,9 @@ fn status(lang: Lang, game: &GameInstall) -> Outcome {
     println!("\n[{}]", tr(lang, Key::TabWidescreen));
     println!("  {}", ws::state(lang, game).text);
     println!("\n[{}]", tr(lang, Key::TabMods));
+    if let Some(note) = ops::launch_note(lang, game) {
+        println!("  {note}");
+    }
     match mods::list(game) {
         Ok(list) => println!(
             "  {}",
@@ -260,6 +270,9 @@ fn mods_command(lang: Lang, game: &GameInstall, command: &ModsCommand) -> Outcom
         }
         ModsCommand::Uninstall { name } => {
             print_report(lang, ops::mods_uninstall(lang, game, name))
+        }
+        ModsCommand::Shortcut { name, dir } => {
+            print_report(lang, ops::create_shortcut(lang, game, name, dir.as_deref()))
         }
         ModsCommand::Launch { name } => {
             print_report(lang, ops::launch_game(lang, game, name.as_deref()))
@@ -330,6 +343,20 @@ mod tests {
             Command::Launch { mod_name } => assert_eq!(mod_name.as_deref(), Some("Foo")),
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn parses_mods_shortcut() {
+        match parse(&["mods", "shortcut", "Foo", "--dir", "C:/out"]).command {
+            Command::Mods {
+                action: ModsCommand::Shortcut { name, dir },
+            } => {
+                assert_eq!(name, "Foo");
+                assert_eq!(dir, Some(PathBuf::from("C:/out")));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(Cli::try_parse_from(["em4-suite-cli", "mods", "shortcut"]).is_err());
     }
 
     #[test]

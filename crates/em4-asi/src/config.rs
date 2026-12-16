@@ -1,4 +1,4 @@
-//! `Emergency4.WidescreenFix.ini` parsing and validation.
+//! `em4-widescreen.ini` parsing and validation.
 //!
 //! Only the `[MAIN]` section is read. Validation is deliberately strict: any
 //! malformed or out-of-range value aborts initialisation *before* the game is
@@ -15,7 +15,7 @@ pub const MAX_BASE_FOV: u32 = 9999;
 /// Default INI content shipped by the suite (also exercised by the tests so the
 /// documentation can never drift from what the parser accepts).
 pub const DEFAULT_INI: &str = "\
-; Emergency 4 widescreen plugin (em4-aio-suite). Restart the game after editing.
+; Emergency 4 widescreen plugin (em4-aio-suite), em4-widescreen.ini. Restart the game after editing.
 [MAIN]
 ; 1 = enable the plugin; 0 = leave game memory unchanged.
 Enabled = 1
