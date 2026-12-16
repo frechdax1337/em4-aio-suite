@@ -10,6 +10,7 @@ use em4_memory::patcher::PatchOptions;
 use em4_mods as mods;
 use em4_suite::ops::{self, MemoryAction, ModInstall, Report};
 use em4_suite::strings::{Key, tr, tr_args};
+use em4_suite::updates;
 use em4_suite::widescreen as ws;
 
 #[derive(Debug, Parser)]
@@ -53,6 +54,27 @@ enum Command {
         /// Start with this mod.
         #[arg(long = "mod", value_name = "NAME")]
         mod_name: Option<String>,
+    },
+    /// Look for a newer version of the suite and install it.
+    Update {
+        #[command(subcommand)]
+        action: UpdateCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum UpdateCommand {
+    /// Look for a newer release.
+    Check {
+        /// Also consider pre-releases.
+        #[arg(long)]
+        prerelease: bool,
+    },
+    /// Download the newer release and install it (only for copies installed with the setup).
+    Install {
+        /// Also consider pre-releases.
+        #[arg(long)]
+        prerelease: bool,
     },
 }
 
@@ -141,12 +163,14 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli, lang: Lang) -> Outcome {
-    if matches!(cli.command, Command::Detect) {
-        return detect(lang);
+    match &cli.command {
+        Command::Detect => return detect(lang),
+        Command::Update { action } => return update(lang, action),
+        _ => {}
     }
     let game = ops::resolve_game(lang, cli.game.as_deref())?;
     match &cli.command {
-        Command::Detect => Ok(()),
+        Command::Detect | Command::Update { .. } => Ok(()),
         Command::Status => status(lang, &game),
         Command::Memory { action } => memory(lang, &game, action),
         Command::Widescreen { action } => widescreen(lang, &game, action),
@@ -174,6 +198,65 @@ fn print_report(lang: Lang, report: Report) -> Outcome {
     } else {
         Err(i18n::summary(lang, report.failed))
     }
+}
+
+fn update(lang: Lang, command: &UpdateCommand) -> Outcome {
+    let (UpdateCommand::Check { prerelease } | UpdateCommand::Install { prerelease }) = command;
+    let current = updates::current_version().to_string();
+    let found = updates::updater(*prerelease).check().map_err(|err| {
+        tr_args(
+            lang,
+            Key::UpdCheckFailed,
+            &[&updates::describe_error(lang, &err)],
+        )
+    })?;
+    let Some(update) = found else {
+        println!("{}", tr_args(lang, Key::UpdUpToDate, &[&current]));
+        return Ok(());
+    };
+    println!(
+        "{}",
+        tr_args(
+            lang,
+            Key::UpdAvailable,
+            &[&update.version.to_string(), &current]
+        )
+    );
+    if matches!(command, UpdateCommand::Check { .. }) {
+        println!("{}", update.page_url);
+        return Ok(());
+    }
+
+    if !updates::is_installed() || update.installer.is_none() {
+        println!("{}", tr(lang, Key::UpdPortableHint));
+        println!("{}", update.page_url);
+        return Err(tr(lang, Key::UpdOpenPage).to_owned());
+    }
+    println!("{}", tr_args(lang, Key::UpdDownloading, &[&update.tag]));
+    let mut next_mark = 25;
+    let setup = updates::download(&update, &mut |done, total| {
+        if total == 0 {
+            return;
+        }
+        while done * 100 / total >= next_mark && next_mark <= 100 {
+            println!(
+                "{}",
+                tr_args(lang, Key::UpdProgress, &[&next_mark.to_string()])
+            );
+            next_mark += 25;
+        }
+    })
+    .map_err(|err| {
+        tr_args(
+            lang,
+            Key::UpdDownloadFailed,
+            &[&updates::describe_error(lang, &err)],
+        )
+    })?;
+    println!("{}", tr(lang, Key::UpdVerified));
+    // the setup waits for this program to end, then replaces the files (no restart of the GUI)
+    updates::start_installer(&setup, false)
+        .map_err(|err| tr_args(lang, Key::UpdStartFailed, &[&err.to_string()]))
 }
 
 fn detect(lang: Lang) -> Outcome {

@@ -2,6 +2,7 @@
 
 mod memory_tab;
 mod mods_tab;
+mod update_tab;
 mod widescreen_tab;
 mod widgets;
 mod worker;
@@ -12,13 +13,18 @@ use std::rc::Rc;
 
 use em4_core::{GameInstall, Lang};
 use em4_suite::strings::{Key, tr, tr_args};
+use em4_suite::updates::{self, UpdateSettings};
 use em4_suite::{elevate, ops, settings};
+use em4_update::Update;
 use nwg::{ControlHandle, Event, EventData, NwgError};
 
 use memory_tab::MemoryTab;
 use mods_tab::ModsTab;
+use update_tab::UpdateTab;
 use widescreen_tab::WidescreenTab;
 use worker::{Msg, Queue, Reporter};
+
+static ICON: &[u8] = include_bytes!("../../../../assets/icon.ico");
 
 /// Everything a button can trigger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +49,9 @@ pub enum Action {
     ModsLaunch,
     ModsLaunchPlain,
     ModsShortcut,
+    UpdateCheck,
+    UpdateInstall,
+    UpdateAutoToggled,
 }
 
 #[derive(Default)]
@@ -52,11 +61,16 @@ struct State {
     busy: bool,
     /// A mod install hit an existing mod; ask once the worker has finished.
     pending_overwrite: Option<(PathBuf, String)>,
+    /// The newer release found by the last update check.
+    update: Option<Update>,
+    /// An update check is running in the background.
+    checking: bool,
 }
 
 #[derive(Default)]
 struct App {
     lang: Lang,
+    icon: nwg::Icon,
     window: nwg::Window,
     notice: nwg::Notice,
     game_label: nwg::Label,
@@ -70,6 +84,10 @@ struct App {
     memory: MemoryTab,
     widescreen: WidescreenTab,
     mods: ModsTab,
+    update: UpdateTab,
+    /// Was this copy installed with the setup (so it can update itself)?
+    installed: bool,
+    update_settings: RefCell<UpdateSettings>,
     log: nwg::TextBox,
     queue: Queue,
     state: RefCell<State>,
@@ -97,7 +115,14 @@ impl App {
             lang,
             ..App::default()
         };
+        // a failure here only costs the title-bar icon
+        let has_icon = nwg::Icon::builder()
+            .source_bin(Some(ICON))
+            .size(Some((32, 32)))
+            .build(&mut app.icon)
+            .is_ok();
         nwg::Window::builder()
+            .icon(has_icon.then_some(&app.icon))
             .flags(
                 nwg::WindowFlags::WINDOW
                     | nwg::WindowFlags::MINIMIZE_BOX
@@ -119,6 +144,11 @@ impl App {
         app.memory.build(&app.tabs, lang)?;
         app.widescreen.build(&app.tabs, lang)?;
         app.mods.build(&app.tabs, lang)?;
+        app.installed = updates::is_installed();
+        *app.update_settings.borrow_mut() = UpdateSettings::load();
+        let auto_check = app.update_settings.borrow().auto_check;
+        app.update
+            .build(&app.tabs, lang, app.installed, auto_check)?;
         widgets::output_box(&mut app.log, &app.window, (8, 434), (688, 118))?;
         app.actions = app.collect_actions();
         Ok(Rc::new(app))
@@ -180,6 +210,7 @@ impl App {
         actions.extend(self.memory.actions());
         actions.extend(self.widescreen.actions());
         actions.extend(self.mods.actions());
+        actions.extend(self.update.actions());
         actions
     }
 
@@ -224,6 +255,9 @@ impl App {
             Action::ModsLaunch => self.launch(true),
             Action::ModsLaunchPlain => self.launch(false),
             Action::ModsShortcut => self.create_shortcut(),
+            Action::UpdateCheck => self.start_update_check(true),
+            Action::UpdateInstall => self.install_update(),
+            Action::UpdateAutoToggled => self.save_auto_check(),
             other => self.perform_job(other),
         }
     }
@@ -280,11 +314,15 @@ impl App {
     // ------------------------------------------------------------ game selection
 
     fn startup(&self) {
+        updates::cleanup_downloads();
         match settings::load_last_game() {
             Some(game) => self.set_game(game),
             None => self.detect_games(),
         }
         self.refresh_all();
+        if self.update_settings.borrow().due(updates::unix_now()) {
+            self.start_update_check(false);
+        }
     }
 
     fn browse_for_game(&self) {
@@ -373,6 +411,8 @@ impl App {
                 Msg::AskOverwrite { source, name } => {
                     self.state.borrow_mut().pending_overwrite = Some((source, name));
                 }
+                Msg::UpdateChecked { result, manual } => self.on_update_checked(result, manual),
+                Msg::UpdateReady(path) => self.on_update_ready(&path),
                 Msg::Finished => self.on_job_finished(),
             }
         }
@@ -415,6 +455,119 @@ impl App {
         self.browse.set_enabled(!busy);
         self.detect.set_enabled(!busy);
         self.detected.set_enabled(!busy);
+        let (update_available, checking) = {
+            let state = self.state.borrow();
+            (state.update.is_some(), state.checking)
+        };
+        self.update
+            .set_enabled(!busy && !checking, update_available);
+    }
+
+    // ------------------------------------------------------------ updates
+
+    fn start_update_check(&self, manual: bool) {
+        let lang = self.lang;
+        if self.state.borrow().checking {
+            return;
+        }
+        self.state.borrow_mut().checking = true;
+        self.update.set_status(tr(lang, Key::UpdChecking));
+        self.apply_enabled();
+        let reporter = self.queue.reporter(self.notice.sender(), lang);
+        let on_panic = Msg::UpdateChecked {
+            result: Err(tr(lang, Key::InternalError).to_owned()),
+            manual,
+        };
+        worker::spawn_detached(reporter, on_panic, move |reporter| {
+            let result = updates::updater(false)
+                .check()
+                .map_err(|err| updates::describe_error(lang, &err));
+            reporter.send(Msg::UpdateChecked { result, manual });
+        });
+    }
+
+    fn on_update_checked(&self, result: Result<Option<Update>, String>, manual: bool) {
+        let lang = self.lang;
+        self.state.borrow_mut().checking = false;
+        match result {
+            Err(why) => {
+                let line = tr_args(lang, Key::UpdCheckFailed, &[&why]);
+                self.update.set_status(&line);
+                if manual {
+                    self.log_error(&line);
+                }
+            }
+            Ok(None) => {
+                self.record_check();
+                self.state.borrow_mut().update = None;
+                let current = updates::current_version().to_string();
+                self.update
+                    .set_status(&tr_args(lang, Key::UpdUpToDate, &[&current]));
+            }
+            Ok(Some(update)) => {
+                self.record_check();
+                self.update.set_status(&UpdateTab::describe(lang, &update));
+                self.state.borrow_mut().update = Some(update.clone());
+                if !manual {
+                    self.offer_update(&update);
+                }
+            }
+        }
+        self.apply_enabled();
+    }
+
+    fn record_check(&self) {
+        let mut settings = self.update_settings.borrow_mut();
+        settings.last_check = updates::unix_now();
+        settings.save();
+    }
+
+    fn save_auto_check(&self) {
+        let mut settings = self.update_settings.borrow_mut();
+        settings.auto_check = self.update.auto_check();
+        settings.save();
+    }
+
+    /// The question after the automatic check at program start.
+    fn offer_update(&self, update: &Update) {
+        let lang = self.lang;
+        let key = if self.installed && update.installer.is_some() {
+            Key::UpdAsk
+        } else {
+            Key::UpdAskPortable
+        };
+        let current = updates::current_version().to_string();
+        let text = tr_args(lang, key, &[&update.version.to_string(), &current]);
+        if widgets::confirm(tr(lang, Key::AppTitle), &text) {
+            self.install_update();
+        }
+    }
+
+    fn install_update(&self) {
+        let lang = self.lang;
+        let Some(update) = self.state.borrow().update.clone() else {
+            return;
+        };
+        if self.installed && update.installer.is_some() {
+            self.run_job(update_tab::download_job(lang, update));
+            return;
+        }
+        if self.installed {
+            self.log(tr(lang, Key::UpdNoInstaller));
+        }
+        if let Err(err) = updates::open_release_page(&update) {
+            self.log_error(&tr_args(lang, Key::UpdPageFailed, &[&err.to_string()]));
+        }
+    }
+
+    fn on_update_ready(&self, setup: &std::path::Path) {
+        match updates::start_installer(setup, true) {
+            Ok(()) => nwg::stop_thread_dispatch(),
+            Err(err) => {
+                let text = tr_args(self.lang, Key::UpdStartFailed, &[&err.to_string()]);
+                self.log_error(&text);
+            }
+        }
     }
 
     // ------------------------------------------------------------ small UI-thread actions

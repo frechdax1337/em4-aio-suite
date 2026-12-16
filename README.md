@@ -1,5 +1,7 @@
 # EM4 AIO Suite
 
+<img src="assets/logo.png" width="96" align="right" alt="EM4 AIO Suite logo">
+
 [Deutsch](README.de.md)
 
 All-in-one tool for **Emergency 4** (Steam, CD, Deluxe, 911: First Responders) with a plain Windows
@@ -12,11 +14,24 @@ nothing is downloaded at run time.
 | **Widescreen fix** | Our own in-process plugin: custom/desktop resolution, windowed mode, aspect-correct FOV, centered or stretched menu/HUD with matching mouse mapping. Installs as `dinput8.dll` (and loads other `scripts\*.asi`), or as `scripts\em4-widescreen.asi` next to a foreign ASI loader. Settings are edited in the UI. |
 | **Mod manager** | Install mods from `.zip` / `.7z` / `.rar` or a folder (layout auto-detected, zip-slip safe, rollback on failure), list, uninstall, start the game with `-mod` (via `steam://run` for the Steam version so the argument is kept) and create a desktop shortcut per mod (`.lnk`, or `.url` for Steam). |
 
-## Use
+## Install and use
 
-Download the ZIP from [Releases](https://github.com/frechdax1337/em4-aio-suite/releases), unpack it and
-start `em4-suite.exe`. Pick the game's `.exe` (or press *Detect* for Steam installs). If the game lives in
+Download `em4-aio-suite-<version>-setup.exe` from [Releases](https://github.com/frechdax1337/em4-aio-suite/releases)
+and run it. The setup installs for the current user only (no administrator rights, default folder
+`%LOCALAPPDATA%\Programs\EM4 AIO Suite`), adds a **Start menu** entry (optionally a Desktop shortcut) and registers the
+suite in Windows' *Installed apps*, where it can be uninstalled. The ZIP next to it is a portable copy.
+
+Start the suite, pick the game's `.exe` (or press *Detect* for Steam installs). If the game lives in
 `Program Files`, use *Restart as administrator*.
+
+### Updates
+
+The **Update** tab shows the installed version and checks the project's GitHub releases. By default the suite looks once a
+day when it starts (switch this off in the tab) and asks before installing anything. An update is only downloaded when the
+release's `SHA256SUMS.txt` lists the file and the hash matches; then the setup swaps the files in place and the suite restarts.
+Only a request to `api.github.com` is made, with a generic user agent (`em4-aio-suite/<version>`), nothing about you or your games.
+A copy that was not installed with the setup (portable ZIP) cannot replace itself and opens the release page instead.
+`em4-suite-cli update check` / `update install` do the same on the command line.
 
 CLI (`em4-suite-cli.exe`, `--lang en|de`, `--game <exe or folder>`):
 
@@ -39,7 +54,12 @@ Rust 1.85+ and the x86 target for the in-game plugin:
 rustup target add i686-pc-windows-msvc
 cargo build --release --workspace     # target\release\em4-suite.exe, em4-suite-cli.exe
 cargo test --workspace
+scripts\build-installer.ps1           # dist\em4-aio-suite-v<version>-setup.exe
 ```
+
+The setup (`em4-setup`) carries `em4-suite.exe` and `em4-suite-cli.exe` inside, so those are built first; the script does both
+steps in order. A release tag must equal the crate version (the release workflow checks this): the program compares its own
+version with the release tags.
 
 The plugin crate `em4-asi` is compiled for `i686-pc-windows-msvc` by `em4-widescreen`'s build script
 and embedded into the suite (set `EM4_ASI_DLL` to embed a prebuilt DLL instead).
@@ -53,6 +73,9 @@ and embedded into the suite (set `EM4_ASI_DLL` to embed a prebuilt DLL instead).
 | `em4-asi` | the in-game widescreen plugin (x86 DLL, see its [README](crates/em4-asi/README.md)) |
 | `em4-widescreen` | installer and INI configuration for the plugin |
 | `em4-mods` | mod install/uninstall/launch |
+| `em4-install` | per-user installation: files, Start menu, uninstall entry, removal |
+| `em4-update` | release check and verified download from GitHub |
+| `em4-setup` | the installer / uninstaller / in-place updater (carries the program files) |
 | `em4-suite` | the GUI and CLI |
 
 ## Honest status
@@ -67,6 +90,9 @@ and embedded into the suite (set `EM4_ASI_DLL` to embed a prebuilt DLL instead).
   The suite detects the wrapper and refuses to patch it. The memory patch is for non-Steam executables (e.g. CD / DRM-free builds).
   The widescreen plugin does not touch the exe and works with the Steam version (it defers its patch until the wrapper has unpacked the code).
 - The GUI was started and inspected, but not every button was clicked through.
+- The setup and the programs are **not code-signed**, so Windows SmartScreen may warn about an unknown publisher when you run a downloaded setup.
+  The update check protects against damaged downloads and wrong URLs; it does not protect against someone who can publish releases in the
+  project's GitHub repository, because the checksum comes from the same place.
 
 ## Credits
 

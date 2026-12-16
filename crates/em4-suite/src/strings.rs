@@ -52,6 +52,35 @@ strings! {
     CtxWidescreen => "Widescreen fix", "Widescreen-Fix";
     CtxMods => "Mods", "Mods";
 
+    // Update
+    TabUpdate => "Update", "Update";
+    UpdVersion => "Installed version: {} ({})", "Installierte Version: {} ({})";
+    UpdInstalledMode => "installed with the setup", "mit dem Setup installiert";
+    UpdPortableMode => "portable copy", "portable Kopie";
+    UpdCheckNow => "Check now", "Jetzt prüfen";
+    UpdInstallNow => "Download and install", "Herunterladen und installieren";
+    UpdOpenPage => "Open download page", "Download-Seite öffnen";
+    UpdAuto => "Check for updates when the program starts (once a day)", "Beim Start nach Updates suchen (einmal am Tag)";
+    UpdChecking => "Checking for updates...", "Suche nach Updates...";
+    UpdUpToDate => "You have the latest version ({}).", "Du hast die neueste Version ({}).";
+    UpdAvailable => "Version {} is available (you have {}).", "Version {} ist verfügbar (du hast {}).";
+    UpdPrerelease => "This is a pre-release.", "Das ist eine Vorabversion.";
+    UpdNotes => "Release notes:", "Versionshinweise:";
+    UpdCheckFailed => "Update check failed: {}", "Update-Suche fehlgeschlagen: {}";
+    UpdAsk => "Version {} of the EM4 AIO Suite is available (you have {}).\n\nDownload and install it now? The suite restarts afterwards.", "Version {} der EM4 AIO Suite ist verfügbar (du hast {}).\n\nJetzt herunterladen und installieren? Die Suite startet danach neu.";
+    UpdAskPortable => "Version {} is available (you have {}).\n\nThis copy was not installed with the setup and cannot update itself. Open the download page?", "Version {} ist verfügbar (du hast {}).\n\nDiese Kopie wurde nicht mit dem Setup installiert und kann sich nicht selbst aktualisieren. Download-Seite öffnen?";
+    UpdDownloading => "Downloading {} ...", "Lade {} herunter ...";
+    UpdProgress => "  {} %", "  {} %";
+    UpdVerified => "Download verified (SHA-256). The installer starts now; the suite closes and restarts by itself.", "Download geprüft (SHA-256). Das Setup startet jetzt; die Suite schließt sich und startet von selbst neu.";
+    UpdDownloadFailed => "Download failed: {}", "Download fehlgeschlagen: {}";
+    UpdNoInstaller => "This release has no installer. Opening the download page instead.", "Dieses Release enthält kein Setup. Die Download-Seite wird geöffnet.";
+    UpdStartFailed => "Could not start the installer: {}", "Das Setup konnte nicht gestartet werden: {}";
+    UpdPageFailed => "Could not open the page: {}", "Die Seite konnte nicht geöffnet werden: {}";
+    UpdPortableHint => "This copy was not installed with the setup, so it cannot update itself. Install it with the setup from the release page to get one-click updates.", "Diese Kopie wurde nicht mit dem Setup installiert und kann sich nicht selbst aktualisieren. Mit dem Setup von der Release-Seite installieren, dann geht das Update mit einem Klick.";
+    UpdRateLimited => "GitHub allows only a few anonymous requests per hour. Try again later.", "GitHub erlaubt nur wenige anonyme Anfragen pro Stunde. Später erneut versuchen.";
+    UpdErrChecksum => "The download is damaged (checksum mismatch) and was discarded.", "Der Download ist beschädigt (Prüfsumme stimmt nicht) und wurde verworfen.";
+    UpdErrNoChecksum => "The release has no checksum for the installer, so nothing was downloaded.", "Das Release enthält keine Prüfsumme für das Setup, deshalb wurde nichts geladen.";
+
     // Memory patch
     MemBackup => "Create backup", "Sicherung erstellen";
     MemPatch => "Patch", "Patchen";

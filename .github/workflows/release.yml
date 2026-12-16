@@ -15,19 +15,37 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: i686-pc-windows-msvc
+      - name: Tag must match the crate version
+        shell: pwsh
+        run: |
+          # The running program compares its own version with the release tags; a mismatch would
+          # make installed copies offer the same update forever.
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages |
+            Where-Object name -eq 'em4-suite' | ForEach-Object version
+          if ('${{ github.ref_name }}' -ne "v$version") {
+            throw "tag ${{ github.ref_name }} does not match the crate version $version"
+          }
       - run: cargo test --workspace
+      # the setup embeds the suite's programs, so they are built first
+      - run: cargo build --release -p em4-suite
       - run: cargo build --release --workspace
       - name: Package
         shell: pwsh
         run: |
+          $tag = '${{ github.ref_name }}'
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/em4-suite.exe, target/release/em4-suite-cli.exe, README.md, README.de.md, LICENSE dist/
-          Compress-Archive -Path dist/* -DestinationPath em4-aio-suite-${{ github.ref_name }}-windows.zip
-          (Get-FileHash em4-aio-suite-${{ github.ref_name }}-windows.zip -Algorithm SHA256).Hash.ToLower() + "  em4-aio-suite-${{ github.ref_name }}-windows.zip" | Out-File SHA256SUMS.txt -Encoding ascii
+          Compress-Archive -Path dist/* -DestinationPath "em4-aio-suite-$tag-windows.zip"
+          Copy-Item target/release/em4-setup.exe "em4-aio-suite-$tag-setup.exe"
+          # one checksum file for both downloads; the in-app updater verifies the setup against it
+          $lines = foreach ($file in "em4-aio-suite-$tag-setup.exe", "em4-aio-suite-$tag-windows.zip") {
+            (Get-FileHash $file -Algorithm SHA256).Hash.ToLower() + "  $file"
+          }
+          $lines | Out-File SHA256SUMS.txt -Encoding ascii
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $pre = if ("${{ github.ref_name }}" -match '-') { '--prerelease' } else { $null }
-          gh release create ${{ github.ref_name }} $pre em4-aio-suite-${{ github.ref_name }}-windows.zip SHA256SUMS.txt --title "EM4 AIO Suite ${{ github.ref_name }}" --generate-notes
+          gh release create ${{ github.ref_name }} $pre em4-aio-suite-${{ github.ref_name }}-setup.exe em4-aio-suite-${{ github.ref_name }}-windows.zip SHA256SUMS.txt --title "EM4 AIO Suite ${{ github.ref_name }}" --generate-notes

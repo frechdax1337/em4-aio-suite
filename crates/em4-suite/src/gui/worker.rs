@@ -20,6 +20,14 @@ pub enum Msg {
         source: PathBuf,
         name: String,
     },
+    /// A background update check ended.
+    UpdateChecked {
+        result: Result<Option<em4_update::Update>, String>,
+        /// The user asked for it (as opposed to the check at program start).
+        manual: bool,
+    },
+    /// The installer of an update is downloaded and verified; start it and quit.
+    UpdateReady(PathBuf),
     /// Always the last message of a job.
     Finished,
 }
@@ -104,6 +112,20 @@ pub fn spawn(reporter: Reporter, job: impl FnOnce(&Reporter) + Send + 'static) {
             ));
         }
         reporter.send(Msg::Finished);
+    });
+}
+
+/// Runs `job` on a new thread without touching the busy state of the window: it never
+/// sends `Finished`. If the job panics, `on_panic` is sent instead of its own result.
+pub fn spawn_detached(
+    reporter: Reporter,
+    on_panic: Msg,
+    job: impl FnOnce(&Reporter) + Send + 'static,
+) {
+    thread::spawn(move || {
+        if catch_unwind(AssertUnwindSafe(|| job(&reporter))).is_err() {
+            reporter.send(on_panic);
+        }
     });
 }
 

@@ -17,10 +17,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # the setup embeds the suite's programs, so they are built first
+      - run: cargo build --release -p em4-suite
       - run: cargo build --release --workspace
       - uses: actions/upload-artifact@v4
         with:
           name: em4-aio-suite-windows
           path: |
+            target/release/em4-setup.exe
             target/release/em4-suite.exe
             target/release/em4-suite-cli.exe

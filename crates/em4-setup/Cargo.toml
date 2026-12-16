@@ -1,0 +1,28 @@
+[package]
+name = "em4-setup"
+description = "Installer and uninstaller of the EM4 AIO Suite (carries the program files inside)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "em4-setup"
+path = "src/main.rs"
+
+[dependencies]
+em4-core.workspace = true
+em4-install.workspace = true
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+nwg = { package = "native-windows-gui", version = "1.0", default-features = false, features = ["file-dialog", "notice", "progress-bar", "image-decoder"] }
+
+[build-dependencies]
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
+embed-resource = "3"
+
+[dev-dependencies]
+tempfile.workspace = true

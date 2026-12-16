@@ -1,0 +1,18 @@
+[package]
+name = "em4-update"
+description = "Looks for newer EM4 AIO Suite releases on GitHub and downloads their installer with a SHA-256 check."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.0"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+
+[dev-dependencies]
+tempfile.workspace = true

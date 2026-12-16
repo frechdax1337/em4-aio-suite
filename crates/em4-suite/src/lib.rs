@@ -5,4 +5,5 @@ pub mod ops;
 pub mod settings;
 pub mod shell;
 pub mod strings;
+pub mod updates;
 pub mod widescreen;
