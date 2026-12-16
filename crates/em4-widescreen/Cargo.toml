@@ -1,13 +1,15 @@
 [package]
 name = "em4-widescreen"
-description = "Installs and configures the Emergency 4 Widescreen Fix ASI plugin by Simorss (downloaded from its official release)."
+description = "Installs and configures the Emergency 4 widescreen plugin (embedded em4-asi DLL, a re-implementation of Simorss' Emergency 4 Widescreen Fix)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+build = "build.rs"
 
 [dependencies]
 em4-core.workspace = true
+sha2 = "0.11.0"
 
 [dev-dependencies]
 tempfile.workspace = true

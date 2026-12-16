@@ -1,0 +1,26 @@
+[package]
+name = "em4-asi"
+description = "In-process Emergency 4 widescreen plugin (x86 DLL): dinput8.dll proxy / ASI plugin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "em4_asi"
+crate-type = ["cdylib", "rlib"]
+
+# The runtime layer only exists for the 32-bit Windows game process; the pure
+# recognition/planning core builds and is tested on every host.
+[target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

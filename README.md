@@ -1,65 +1,77 @@
-# EM4 Memory Patcher (Rust)
+# EM4 AIO Suite
 
 [Deutsch](README.de.md)
 
-A clean, dependency-light reimplementation of [annabelsandford/em4_mem_patch](https://github.com/annabelsandford/em4_mem_patch)
-as a single static command-line tool. It removes the 2 GB address-space ceiling that makes
-**Emergency 4** (`em4.exe`, `Em4Deluxe.exe`) crash with "out of memory" on big maps and mods.
+All-in-one tool for **Emergency 4** (Steam, CD, Deluxe, 911: First Responders) with a plain Windows
+UI (standard controls, no theming) and a command-line twin. Everything is implemented in Rust;
+nothing is downloaded at run time.
 
-## How it works
+| Feature | What it does |
+|---|---|
+| **Memory patch** | Sets the *Large Address Aware* flag so the 32-bit game can use up to 4 GB instead of 2 GB (fixes "out of memory" crashes). Keeps the PE checksum valid, writes an atomic never-overwritten `<name>_backup.exe` first, can restore or unpatch. |
+| **Widescreen fix** | Our own in-process plugin: custom/desktop resolution, windowed mode, aspect-correct FOV, centered or stretched menu/HUD with matching mouse mapping. Installs as `dinput8.dll` (and loads other `scripts\*.asi`), or as `scripts\em4-widescreen.asi` next to a foreign ASI loader. Settings are edited in the UI. |
+| **Mod manager** | Install mods from `.zip` / `.7z` / `.rar` or a folder (layout auto-detected, zip-slip safe, rollback on failure), list, uninstall, and start the game with `-mod`. |
 
-Emergency 4 is a 32-bit program. Without the `IMAGE_FILE_LARGE_ADDRESS_AWARE` flag in its PE
-header, Windows gives it 2 GB of address space; with the flag, up to 4 GB on 64-bit Windows.
-`em4p` sets exactly that one flag (a single bit in the COFF `Characteristics` field) and, if the
-file carries a PE checksum, recomputes it. Nothing else in the file is touched. The unit tests
-assert this byte-for-byte.
+## Use
 
-Safety properties:
+Download the ZIP from [Releases](https://github.com/frechdax1337/em4-aio-suite/releases), unpack it and
+start `em4-suite.exe`. Pick the game's `.exe` (or press *Detect* for Steam installs). If the game lives in
+`Program Files`, use *Restart as administrator*.
 
-- A backup `<name>_backup.exe` is created first and **never overwritten**, so re-patching cannot
-  destroy your original.
-- Writes are atomic (temp file + rename); a failure never leaves a half-written executable.
-- Idempotent: patching an already patched file is a no-op.
-- Refuses anything that is not a valid 32-bit x86 PE file.
-- `--dry-run` shows what would happen.
-
-## Usage
+CLI (`em4-suite-cli.exe`, `--lang en|de`, `--game <exe or folder>`):
 
 ```powershell
-em4p detect                                     # find Steam installs of Emergency 4
-em4p info    "D:\Games\Emergency 4\em4.exe"     # show patch status
-em4p patch   "D:\Games\Emergency 4\em4.exe" "D:\Games\Emergency 4\Em4Deluxe.exe"
-em4p restore "D:\Games\Emergency 4\em4.exe"     # put the backup back
-em4p unpatch "D:\Games\Emergency 4\em4.exe"     # clear the flag in place, no backup needed
+em4-suite-cli status
+em4-suite-cli memory patch            # also: info | restore | unpatch | --dry-run | --no-backup
+em4-suite-cli widescreen install
+em4-suite-cli widescreen config --set ResX=2560 --set ResY=1440 --set Windowed=1
+em4-suite-cli widescreen uninstall
+em4-suite-cli mods install "C:\Downloads\SomeMod.zip"
+em4-suite-cli mods launch SomeMod
 ```
-
-Add `--lang de` (or `en`) for German/English output; by default it follows `EM4P_LANG` / `LANG`.
-If writing fails, close the game and run the tool as administrator when the game lives in
-`Program Files`.
 
 ## Build
 
+Rust 1.85+ and the x86 target for the in-game plugin:
+
 ```powershell
-cargo build --release      # target\release\em4p.exe
-cargo test
+rustup target add i686-pc-windows-msvc
+cargo build --release --workspace     # target\release\em4-suite.exe, em4-suite-cli.exe
+cargo test --workspace
 ```
 
-Requires Rust 1.85+. The only runtime dependency is `clap`.
+The plugin crate `em4-asi` is compiled for `i686-pc-windows-msvc` by `em4-widescreen`'s build script
+and embedded into the suite (set `EM4_ASI_DLL` to embed a prebuilt DLL instead).
 
-## What differs from the original
+## Workspace
 
-- **Different mechanism.** The original `mempatch.c` writes `3 GB` to a fixed offset of the
-  optional header. For PE32 files that offset (`0x34`) is the reserved `Win32VersionValue` field,
-  not a memory limit, and for PE32+ it overlaps the subsystem version. The documented way to
-  lift the limit is the Large Address Aware flag, which is what this tool sets.
-- **No GUI, no bundled executables.** The original ships `EM4P.exe` (a .NET GUI) plus the
-  `em4.st` / `911.st` binaries; its "overhaul" of the game executable and the Steam/version
-  choice are not reproduced here, because there is no source for them in that repository. This
-  tool patches your own executable in place and needs no per-version data.
-- Support for any number of files per call, localization (en/de), tests and CI.
+| Crate | Purpose |
+|---|---|
+| `em4-core` | game install model, Steam detection, language, atomic file writes |
+| `em4-memory` | PE parsing, Large Address Aware patch, backup/restore |
+| `em4-asi` | the in-game widescreen plugin (x86 DLL, see its [README](crates/em4-asi/README.md)) |
+| `em4-widescreen` | installer and INI configuration for the plugin |
+| `em4-mods` | mod install/uninstall/launch |
+| `em4-suite` | the GUI and CLI |
 
-Credit for the idea and the original tool goes to Sabrina Annabel Sandford.
+## Honest status
+
+- Unit and integration tests cover all crates. The widescreen recogniser and patch plan were validated against a
+  real Steam `Em4.exe`, and the plugin was smoke-tested in a scratch folder (it loads, recognises the engine, applies
+  26 writes and the game then reports the requested resolution). **Rendering, menu/HUD centering and mouse hit-testing
+  on ultra-wide screens still need a human with the full game.** Other executable builds are refused rather than guessed.
+- The 7z/RAR path uses Windows' built-in `tar.exe`; only ZIP and corrupt-archive handling were exercised in tests.
+- The Steam executable is wrapped by a copy-protection stub; the plugin handles this by deferring its patch until
+  the code is unpacked. I did not verify that Steam accepts an exe with the memory patch applied on top.
+- The GUI was started and inspected, but not every button was clicked through.
+
+## Credits
+
+The memory-patch idea and the original tool: [Sabrina Annabel Sandford](https://github.com/annabelsandford/em4_mem_patch).
+The widescreen fix design (what to correct in the engine) follows
+[Simorss's Emergency 4 Widescreen Fix](https://github.com/Simorss/OldGamesFixes); our plugin is an independent
+Rust implementation, no upstream code or binaries are included. ThirteenAG's Ultimate ASI Loader inspired the loader behaviour.
 
 ## License
 
-BSD 3-Clause, same as the original. See [LICENSE](LICENSE).
+BSD 3-Clause, see [LICENSE](LICENSE).

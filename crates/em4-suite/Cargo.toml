@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[lib]
+name = "em4_suite"
+path = "src/lib.rs"
+
 [[bin]]
 name = "em4-suite"
 path = "src/main.rs"
@@ -20,3 +24,10 @@ em4-memory.workspace = true
 em4-widescreen.workspace = true
 em4-mods.workspace = true
 clap.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+nwg = { package = "native-windows-gui", version = "1.0", default-features = false, features = ["file-dialog", "notice", "tabs", "listbox", "combobox", "frame", "textbox"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile.workspace = true

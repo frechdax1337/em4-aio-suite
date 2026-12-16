@@ -1,54 +1,50 @@
-# EM4 Memory Patcher (Rust)
+# EM4 AIO Suite
 
 [English](README.md)
 
-Saubere, schlanke Neuimplementierung von [annabelsandford/em4_mem_patch](https://github.com/annabelsandford/em4_mem_patch)
-als einzelnes Kommandozeilenprogramm. Es hebt die 2-GB-Adressraumgrenze auf, die **Emergency 4**
-(`em4.exe`, `Em4Deluxe.exe`) bei großen Karten und Mods mit „Out of Memory“ abstürzen lässt.
+Alles-in-einem-Werkzeug für **Emergency 4** (Steam, CD, Deluxe, 911: First Responders) mit schlichter
+Windows-Oberfläche (Standard-Steuerelemente, ohne Styling) und Kommandozeilen-Variante. Alles in Rust,
+zur Laufzeit wird nichts heruntergeladen.
 
-## Funktionsweise
-
-Emergency 4 ist ein 32-Bit-Programm. Ohne das Flag `IMAGE_FILE_LARGE_ADDRESS_AWARE` im PE-Header
-bekommt es von Windows 2 GB Adressraum, mit dem Flag bis zu 4 GB unter 64-Bit-Windows.
-`em4p` setzt genau dieses eine Bit und berechnet die PE-Prüfsumme neu, falls die Datei eine hat.
-Sonst wird nichts verändert (per Test Byte für Byte abgesichert).
-
-- Vorher entsteht `<name>_backup.exe`; sie wird **nie überschrieben**.
-- Schreiben ist atomar (Temp-Datei + Umbenennen).
-- Mehrfaches Patchen ist harmlos; ungültige oder nicht-32-Bit-Dateien werden abgelehnt.
-- `--dry-run` zeigt nur an, was passieren würde.
+| Funktion | Beschreibung |
+|---|---|
+| **Speicher-Patch** | Setzt das *Large-Address-Aware*-Flag: das 32-Bit-Spiel nutzt bis zu 4 statt 2 GB (gegen „Out of Memory“-Abstürze). Prüfsumme bleibt gültig, vorher entsteht atomar eine nie überschriebene `<name>_backup.exe`; Wiederherstellen und Entfernen möglich. |
+| **Widescreen-Fix** | Eigenes Plugin im Spielprozess: freie bzw. Desktop-Auflösung, Fenstermodus, korrektes FOV, Menü/HUD zentriert oder gestreckt inkl. passender Mausabbildung. Installation als `dinput8.dll` (lädt auch andere `scripts\*.asi`) oder als `scripts\em4-widescreen.asi` neben einem fremden ASI-Loader. Einstellungen in der Oberfläche. |
+| **Mod-Verwaltung** | Mods aus `.zip` / `.7z` / `.rar` oder Ordner installieren (Layout automatisch erkannt, Zip-Slip-sicher, Rollback bei Fehlern), auflisten, entfernen und das Spiel mit `-mod` starten. |
 
 ## Benutzung
 
-```powershell
-em4p detect                                     # Steam-Installationen finden
-em4p info    "D:\Games\Emergency 4\em4.exe"     # Status anzeigen
-em4p patch   "D:\Games\Emergency 4\em4.exe" "D:\Games\Emergency 4\Em4Deluxe.exe"
-em4p restore "D:\Games\Emergency 4\em4.exe"     # Sicherung zurückspielen
-em4p unpatch "D:\Games\Emergency 4\em4.exe"     # Flag direkt entfernen, ohne Sicherung
-```
+ZIP von den [Releases](https://github.com/frechdax1337/em4-aio-suite/releases) entpacken und
+`em4-suite.exe` starten. Die Spiel-`.exe` wählen (oder *Erkennen* für Steam). Liegt das Spiel in
+`Program Files`, hilft *Als Administrator neu starten*.
 
-Mit `--lang de` bzw. `--lang en` wird die Sprache gewählt (Standard: `EM4P_LANG` / `LANG`).
-Liegt das Spiel in `Program Files`, das Programm als Administrator starten und das Spiel beenden.
+Kommandozeile: `em4-suite-cli.exe` (`--lang en|de`, `--game <exe oder Ordner>`), Beispiele siehe englisches README.
 
 ## Bauen
 
 ```powershell
-cargo build --release      # target\release\em4p.exe
-cargo test
+rustup target add i686-pc-windows-msvc
+cargo build --release --workspace
+cargo test --workspace
 ```
 
-## Unterschiede zum Original
+## Ehrlicher Stand
 
-- **Anderer Mechanismus:** `mempatch.c` schreibt „3 GB“ an einen festen Offset des Optional Headers.
-  Bei PE32 ist `0x34` das reservierte Feld `Win32VersionValue`, kein Speicherlimit. Der dokumentierte
-  Weg ist das Large-Address-Aware-Flag, und das setzt dieses Tool.
-- **Keine GUI, keine mitgelieferten EXE-Dateien:** Die „Überarbeitung“ der Spiel-EXE
-  (`em4.st`/`911.st`) sowie die Steam-/Versionsauswahl des Originals sind nicht enthalten, da dafür
-  kein Quellcode im Original-Repo liegt. Dieses Tool patcht die eigene EXE direkt.
+- Alle Crates sind getestet. Erkennung und Patch-Plan des Widescreen-Plugins wurden gegen eine echte Steam-`Em4.exe`
+  geprüft, das Plugin lief im Testordner (lädt, erkennt die Engine, setzt 26 Änderungen, das Spiel meldet die gewünschte
+  Auflösung). **Bildausgabe, Menü-/HUD-Zentrierung und Mausposition auf Ultrawide muss ein Mensch mit dem Vollspiel prüfen.**
+  Andere Exe-Versionen werden abgelehnt statt geraten.
+- 7z/RAR laufen über das in Windows eingebaute `tar.exe`; getestet sind ZIP und defekte Archive.
+- Die Steam-Exe ist durch einen Kopierschutz-Stub verpackt; das Plugin wartet daher, bis der Code entpackt ist.
+  Nicht geprüft: ob Steam eine Exe mit zusätzlichem Speicher-Patch akzeptiert.
+- Die Oberfläche wurde gestartet und angesehen, aber nicht jeder Knopf durchgeklickt.
 
-Dank für Idee und Originalwerkzeug an Sabrina Annabel Sandford.
+## Danksagung
+
+Idee und Original des Speicher-Patchers: [Sabrina Annabel Sandford](https://github.com/annabelsandford/em4_mem_patch).
+Das Vorbild für den Widescreen-Fix ist [Simorss' Emergency 4 Widescreen Fix](https://github.com/Simorss/OldGamesFixes);
+unser Plugin ist eine eigenständige Rust-Implementierung ohne fremden Code oder Binärdateien.
 
 ## Lizenz
 
-BSD 3-Clause wie das Original, siehe [LICENSE](LICENSE).
+BSD 3-Clause, siehe [LICENSE](LICENSE).

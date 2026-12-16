@@ -1,0 +1,4 @@
+# The in-process plugin DLL (em4-asi) is injected into the game, which does not
+# ship the MSVC runtime that Rust would otherwise import: link the CRT statically.
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

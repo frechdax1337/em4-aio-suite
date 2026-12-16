@@ -1,0 +1,187 @@
+//! All user-facing texts of the suite (English and German) in one table.
+//!
+//! Texts may contain `{}` placeholders; fill them with [`tr_args`].
+
+use em4_core::Lang;
+
+macro_rules! strings {
+    ($($key:ident => $en:literal, $de:literal;)*) => {
+        /// Identifies one translatable text.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum Key { $($key),* }
+
+        impl Key {
+            /// Every key, for completeness checks.
+            pub const ALL: &'static [Key] = &[$(Key::$key),*];
+
+            const fn texts(self) -> (&'static str, &'static str) {
+                match self { $(Key::$key => ($en, $de)),* }
+            }
+        }
+    };
+}
+
+strings! {
+    // General
+    AppTitle => "EM4 AIO Suite", "EM4 AIO Suite";
+    GameExe => "Game executable:", "Spiel-Programmdatei:";
+    Browse => "Browse...", "Durchsuchen...";
+    Detect => "Detect", "Erkennen";
+    RestartAdmin => "Restart as administrator", "Als Administrator neu starten";
+    AdminHint => "Access was denied. Close the game and restart the suite as administrator (button \"Restart as administrator\").", "Zugriff verweigert. Spiel schließen und die Suite als Administrator neu starten (Schaltfläche \"Als Administrator neu starten\").";
+    AdminRestartFailed => "Could not restart as administrator: {}", "Neustart als Administrator fehlgeschlagen: {}";
+    ErrorPrefix => "ERROR: ", "FEHLER: ";
+    WarningPrefix => "Warning: ", "Warnung: ";
+    InternalError => "internal error in background task", "Interner Fehler in der Hintergrundaufgabe";
+    NoGame => "No game selected. Use Browse or Detect first.", "Kein Spiel ausgewählt. Zuerst Durchsuchen oder Erkennen verwenden.";
+    NoGameFolder => "No game selected.", "Kein Spiel ausgewählt.";
+    DetectNone => "No Steam installation of Emergency 4 found. Use Browse to select em4.exe.", "Keine Steam-Installation von Emergency 4 gefunden. Mit Durchsuchen die em4.exe wählen.";
+    DetectSeveral => "{} installations found; choose one in the list.", "{} Installationen gefunden; bitte eine in der Liste wählen.";
+    GameSelected => "Game folder: {}", "Spielordner: {}";
+    PickExeTitle => "Select the game executable", "Spiel-Programmdatei wählen";
+    ExeFilter => "Executables(*.exe)|All files(*.*)", "Programme(*.exe)|Alle Dateien(*.*)";
+    Yes => "yes", "ja";
+    No => "no", "nein";
+    Done => "Done.", "Fertig.";
+    QuitBusy => "A task is still running. Quit anyway?", "Es läuft noch eine Aufgabe. Trotzdem beenden?";
+    Busy => "Another task is still running.", "Es läuft noch eine andere Aufgabe.";
+    TabMemory => "Memory patch", "Speicher-Patch";
+    TabWidescreen => "Widescreen fix", "Widescreen-Fix";
+    TabMods => "Mods", "Mods";
+    CtxMemory => "Memory patch", "Speicher-Patch";
+    CtxWidescreen => "Widescreen fix", "Widescreen-Fix";
+    CtxMods => "Mods", "Mods";
+
+    // Memory patch
+    MemBackup => "Create backup", "Sicherung erstellen";
+    MemPatch => "Patch", "Patchen";
+    MemRestore => "Restore from backup", "Aus Sicherung wiederherstellen";
+    MemUnpatch => "Remove patch (no backup)", "Patch entfernen (ohne Sicherung)";
+    MemNoExe => "No game executables (em4.exe, Em4Deluxe.exe) found in the game folder.", "Keine Spiel-Programmdateien (em4.exe, Em4Deluxe.exe) im Spielordner gefunden.";
+    MemStatusLine => "{}: large address aware: {}, backup present: {}", "{}: Large Address Aware: {}, Sicherung vorhanden: {}";
+    MemStatusError => "{}: cannot be read ({})", "{}: nicht lesbar ({})";
+
+    // Widescreen fix
+    WsInstall => "Install", "Installieren";
+    WsUninstall => "Uninstall", "Deinstallieren";
+    WsViewLog => "View log", "Log anzeigen";
+    WsSettings => "Settings", "Einstellungen";
+    WsEnabled => "Enabled", "Aktiviert";
+    WsDesktopRes => "Use desktop resolution", "Desktop-Auflösung verwenden";
+    WsResX => "Width:", "Breite:";
+    WsResY => "Height:", "Höhe:";
+    WsWindowed => "Windowed", "Fenstermodus";
+    WsKeepUi => "Keep UI aspect ratio", "UI-Seitenverhältnis beibehalten";
+    WsFov => "Base FOV (0 = auto):", "Basis-FOV (0 = automatisch):";
+    WsSave => "Save settings", "Einstellungen speichern";
+    WsStatus => "Installed: {}   Mode: {}   Settings file: {}   Other dinput8.dll present: {}", "Installiert: {}   Modus: {}   Einstellungsdatei: {}   Fremde dinput8.dll vorhanden: {}";
+    WsModeProxy => "dinput8.dll", "dinput8.dll";
+    WsModeAsi => "ASI plugin", "ASI-Plugin";
+    WsStatusNone => "Widescreen fix: no game selected.", "Widescreen-Fix: kein Spiel ausgewählt.";
+    WsNotInstalled => "The widescreen fix is not installed.", "Der Widescreen-Fix ist nicht installiert.";
+    WsInstalled => "Widescreen fix installed ({} files).", "Widescreen-Fix installiert ({} Dateien).";
+    WsUninstalled => "Widescreen fix removed ({} files).", "Widescreen-Fix entfernt ({} Dateien).";
+    WsSaved => "Settings saved.", "Einstellungen gespeichert.";
+    WsLogHeader => "--- Widescreen fix log (last {} lines) ---", "--- Widescreen-Fix-Log (letzte {} Zeilen) ---";
+    WsLogNone => "No widescreen fix log file exists yet.", "Es gibt noch keine Widescreen-Fix-Logdatei.";
+    WsBadNumber => "Please enter whole numbers for resolution and FOV.", "Bitte ganze Zahlen für Auflösung und FOV eingeben.";
+    WsConfigLoadFailed => "Settings could not be loaded: {}", "Einstellungen konnten nicht geladen werden: {}";
+
+    // Mods
+    ModsInstall => "Install mod...", "Mod installieren...";
+    ModsInstallFolder => "Install folder...", "Ordner installieren...";
+    ModsUninstall => "Uninstall", "Deinstallieren";
+    ModsLaunch => "Launch game with selected mod", "Spiel mit gewähltem Mod starten";
+    ModsLaunchPlain => "Launch game (no mod)", "Spiel starten (ohne Mod)";
+    ModsOpen => "Open Mods folder", "Mods-Ordner öffnen";
+    ModsRefresh => "Refresh", "Aktualisieren";
+    ModsNoSelection => "Select a mod in the list first.", "Zuerst einen Mod in der Liste wählen.";
+    ModsConfirmTitle => "Uninstall mod", "Mod deinstallieren";
+    ModsConfirmText => "Delete the mod \"{}\" from the Mods folder?", "Den Mod \"{}\" aus dem Mods-Ordner löschen?";
+    ModsOverwriteTitle => "Mod already installed", "Mod bereits installiert";
+    ModsOverwriteText => "The mod \"{}\" is already installed. Overwrite it?", "Der Mod \"{}\" ist bereits installiert. Überschreiben?";
+    ModsPickArchive => "Select a mod archive", "Mod-Archiv wählen";
+    ModsArchiveFilter => "Mod archives(*.zip;*.7z;*.rar)|All files(*.*)", "Mod-Archive(*.zip;*.7z;*.rar)|Alle Dateien(*.*)";
+    ModsPickFolder => "Select the mod folder", "Mod-Ordner wählen";
+    ModsInstalled => "Installed: {} ({} files)", "Installiert: {} ({} Dateien)";
+    ModsUninstalled => "Mod \"{}\" removed.", "Mod \"{}\" entfernt.";
+    ModsCount => "{} mod(s) in the Mods folder.", "{} Mod(s) im Mods-Ordner.";
+    ModsLaunched => "Game started.", "Spiel gestartet.";
+    ModsLaunchedWith => "Game started with mod \"{}\".", "Spiel mit Mod \"{}\" gestartet.";
+    ModsOpenFailed => "Could not open the folder: {}", "Ordner konnte nicht geöffnet werden: {}";
+}
+
+/// The text for `key` in `lang`.
+pub fn tr(lang: Lang, key: Key) -> &'static str {
+    let (en, de) = key.texts();
+    match lang {
+        Lang::En => en,
+        Lang::De => de,
+    }
+}
+
+/// The text for `key` with each `{}` replaced by the next entry of `args`.
+pub fn tr_args(lang: Lang, key: Key, args: &[&str]) -> String {
+    fill(tr(lang, key), args)
+}
+
+fn fill(template: &str, args: &[&str]) -> String {
+    let mut out = String::with_capacity(template.len());
+    let mut args = args.iter();
+    let mut rest = template;
+    while let Some(pos) = rest.find("{}") {
+        out.push_str(&rest[..pos]);
+        out.push_str(args.next().copied().unwrap_or(""));
+        rest = &rest[pos + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// `yes` / `no` in the given language.
+pub fn yes_no(lang: Lang, value: bool) -> &'static str {
+    tr(lang, if value { Key::Yes } else { Key::No })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn placeholders(text: &str) -> usize {
+        text.matches("{}").count()
+    }
+
+    #[test]
+    fn every_key_has_both_languages() {
+        for &key in Key::ALL {
+            let (en, de) = key.texts();
+            assert!(!en.is_empty(), "{key:?}: empty English text");
+            assert!(!de.is_empty(), "{key:?}: empty German text");
+        }
+    }
+
+    #[test]
+    fn placeholders_match_between_languages() {
+        for &key in Key::ALL {
+            let (en, de) = key.texts();
+            assert_eq!(placeholders(en), placeholders(de), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn fills_placeholders_in_order() {
+        assert_eq!(fill("{} and {}", &["a", "b"]), "a and b");
+        assert_eq!(fill("{}!", &[]), "!");
+        assert_eq!(fill("no placeholder", &["x"]), "no placeholder");
+    }
+
+    #[test]
+    fn selects_language() {
+        assert_eq!(tr(Lang::En, Key::Yes), "yes");
+        assert_eq!(tr(Lang::De, Key::Yes), "ja");
+        assert_eq!(
+            tr_args(Lang::En, Key::ModsUninstalled, &["Foo"]),
+            "Mod \"Foo\" removed."
+        );
+    }
+}

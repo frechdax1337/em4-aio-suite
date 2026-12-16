@@ -1,7 +1,18 @@
 //! Mod management for Emergency 4: `<game>/Mods/<ModName>/...`, started with
 //! `Em4Deluxe.exe -game -mod "<ModName>"` and the game folder as working directory.
 //!
-//! STUB: signatures are the contract the GUI/CLI are built against.
+//! Supported sources are `.zip` (read in-process), `.7z` / `.rar` (via the
+//! `tar.exe` shipped with Windows 10/11) and plain folders. Archives are
+//! unpacked into a staging folder inside `Mods/`, their layout is detected
+//! (see [`Layout`]) and the mods are then moved into place atomically.
+
+mod archive;
+mod install;
+mod launch;
+mod layout;
+mod manage;
+mod names;
+mod tree;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -54,7 +65,7 @@ pub enum Error {
     /// Mod folder already exists and `overwrite` was not set.
     AlreadyInstalled(String),
     NotInstalled(String),
-    /// Mod name empty or contains path separators / `..`.
+    /// Mod name empty, hidden, reserved, or contains path separators / `..` / forbidden characters.
     InvalidName(String),
     /// No game executable found to launch.
     NoExecutable,
@@ -73,28 +84,55 @@ impl fmt::Display for Error {
     }
 }
 
-impl std::error::Error for Error {}
+impl Error {
+    pub(crate) fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Io {
+            path: path.into(),
+            source,
+        }
+    }
+}
 
-/// Sorted mod folders in `<game>/Mods` (empty if the folder does not exist).
-pub fn list(_game: &GameInstall) -> Result<Vec<ModInfo>, Error> {
-    todo!()
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+}
+
+pub use install::STAGING_PREFIX;
+pub use launch::launch_command;
+pub use names::validate_name;
+
+/// Sorted (case-insensitive) mod folders in `<game>/Mods`.
+///
+/// Files, hidden folders (leading `.`, including our staging folders) are ignored.
+/// Returns an empty list if the folder does not exist.
+pub fn list(game: &GameInstall) -> Result<Vec<ModInfo>, Error> {
+    manage::list(game)
 }
 
 /// Installs from a `.zip` / `.7z` / `.rar` archive or a plain folder. Blocking; call from a worker thread.
+///
+/// All target folders are checked before anything is changed. With
+/// `options.overwrite` an existing mod is replaced and restored if the install
+/// fails midway. `InstallReport::files` counts the files that were installed.
 pub fn install(
-    _game: &GameInstall,
-    _source: &Path,
-    _options: InstallOptions,
+    game: &GameInstall,
+    source: &Path,
+    options: InstallOptions,
 ) -> Result<InstallReport, Error> {
-    todo!()
+    install::install(game, source, options)
 }
 
-/// Deletes `<game>/Mods/<name>`.
-pub fn uninstall(_game: &GameInstall, _name: &str) -> Result<(), Error> {
-    todo!()
+/// Deletes `<game>/Mods/<name>`; refuses names with separators and links leaving `Mods`.
+pub fn uninstall(game: &GameInstall, name: &str) -> Result<(), Error> {
+    manage::uninstall(game, name)
 }
 
 /// Starts the game, optionally with a mod. Does not wait for it to exit.
-pub fn launch(_game: &GameInstall, _mod_name: Option<&str>) -> Result<Child, Error> {
-    todo!()
+pub fn launch(game: &GameInstall, mod_name: Option<&str>) -> Result<Child, Error> {
+    launch::launch(game, mod_name)
 }
