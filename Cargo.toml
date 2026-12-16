@@ -1,0 +1,30 @@
+[package]
+name = "em4-memory-patcher"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Lifts the 2 GB address-space limit of Emergency 4 (em4.exe) by setting the Large Address Aware flag."
+license = "BSD-3-Clause"
+readme = "README.md"
+keywords = ["emergency4", "pe", "patcher", "large-address-aware"]
+categories = ["command-line-utilities"]
+
+[lib]
+name = "em4p"
+path = "src/lib.rs"
+
+[[bin]]
+name = "em4p"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
