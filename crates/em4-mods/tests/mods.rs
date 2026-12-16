@@ -974,9 +974,11 @@ fn plain_exe_gets_a_lnk_shortcut() {
         return;
     };
     let exe = dir.path().join("Em4Deluxe.exe");
+    // Windows may report 8.3 short names for parent folders (e.g. `RUNNER~1`),
+    // so compare only the final path component, case-insensitively.
     let same = |a: &str, b: &Path| {
-        a.trim_end_matches('\\')
-            .eq_ignore_ascii_case(&b.display().to_string())
+        let last = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+        last(Path::new(a.trim_end_matches('\\'))) == last(b)
     };
     assert!(same(&fields[0], &exe), "{fields:?}");
     assert_eq!(fields[1], format!("-game -mod \"{name}\""));
