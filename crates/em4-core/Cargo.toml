@@ -1,0 +1,13 @@
+[package]
+name = "em4-core"
+description = "Shared game-install model, language handling and file helpers for the EM4 AIO suite."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Globalization"] }
+
+[dev-dependencies]
+tempfile.workspace = true

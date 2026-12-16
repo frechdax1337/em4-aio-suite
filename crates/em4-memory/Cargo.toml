@@ -1,0 +1,13 @@
+[package]
+name = "em4-memory"
+description = "Lifts the 2 GB address-space limit of Emergency 4 by setting the Large Address Aware flag."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+em4-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -205,28 +205,10 @@ fn load_x86(path: &Path) -> Result<PeImage, Error> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let io_err = |p: &Path| {
-        let p = p.to_owned();
-        move |source| Error::Io { path: p, source }
-    };
-
-    let mut tmp_name = path.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(".em4p.tmp");
-    let tmp = path.with_file_name(tmp_name);
-
-    let result = (|| {
-        let file = fs::File::create(&tmp)?;
-        io::Write::write_all(&mut &file, bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&tmp, path)
-    })();
-
-    if let Err(source) = result {
-        let _ = fs::remove_file(&tmp);
-        return Err(io_err(path)(source));
-    }
-    Ok(())
+    em4_core::fsutil::write_atomic(path, bytes).map_err(|source| Error::Io {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 #[cfg(test)]
@@ -270,7 +252,7 @@ mod tests {
         );
         assert!(inspect(&path).unwrap().large_address_aware);
         assert_eq!(fs::read(&backup).unwrap(), original);
-        assert!(!dir.path().join("em4.exe.em4p.tmp").exists());
+        assert!(!dir.path().join("em4.exe.em4.tmp").exists());
     }
 
     #[test]

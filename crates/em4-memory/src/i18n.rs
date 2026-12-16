@@ -1,39 +1,11 @@
 //! English and German user-facing texts.
 
-use std::env;
 use std::path::Path;
 
-use clap::ValueEnum;
+use em4_core::Lang;
 
 use crate::patcher::{BackupStatus, Error, Inspection, PatchOutcome, UnpatchOutcome};
 use crate::pe::PeFormat;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum Lang {
-    #[value(name = "en")]
-    En,
-    #[value(name = "de")]
-    De,
-}
-
-impl Lang {
-    /// `EM4P_LANG`, then the usual POSIX locale variables; English otherwise.
-    pub fn from_environment() -> Self {
-        ["EM4P_LANG", "LC_ALL", "LC_MESSAGES", "LANG"]
-            .iter()
-            .filter_map(|var| env::var(var).ok())
-            .find(|v| !v.is_empty())
-            .map_or(Self::En, |v| Self::from_tag(&v))
-    }
-
-    fn from_tag(tag: &str) -> Self {
-        if tag.to_ascii_lowercase().starts_with("de") {
-            Self::De
-        } else {
-            Self::En
-        }
-    }
-}
 
 fn pick<'a>(lang: Lang, en: &'a str, de: &'a str) -> &'a str {
     match lang {
@@ -210,18 +182,5 @@ pub fn summary(lang: Lang, failed: usize) -> String {
     match lang {
         Lang::En => format!("{failed} file(s) failed"),
         Lang::De => format!("{failed} Datei(en) fehlgeschlagen"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn language_tags() {
-        assert_eq!(Lang::from_tag("de_DE.UTF-8"), Lang::De);
-        assert_eq!(Lang::from_tag("DE"), Lang::De);
-        assert_eq!(Lang::from_tag("en_US"), Lang::En);
-        assert_eq!(Lang::from_tag("C"), Lang::En);
     }
 }

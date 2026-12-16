@@ -111,10 +111,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
-name = "em4-memory-patcher"
-version = "0.1.0"
+name = "em4-core"
+version = "0.2.0"
+dependencies = [
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "em4-memory"
+version = "0.2.0"
+dependencies = [
+ "em4-core",
+ "tempfile",
+]
+
+[[package]]
+name = "em4-mods"
+version = "0.2.0"
+dependencies = [
+ "em4-core",
+ "tempfile",
+]
+
+[[package]]
+name = "em4-suite"
+version = "0.2.0"
 dependencies = [
  "clap",
+ "em4-core",
+ "em4-memory",
+ "em4-mods",
+ "em4-widescreen",
+]
+
+[[package]]
+name = "em4-widescreen"
+version = "0.2.0"
+dependencies = [
+ "em4-core",
  "tempfile",
 ]
 

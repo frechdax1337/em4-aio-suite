@@ -1,0 +1,22 @@
+[package]
+name = "em4-suite"
+description = "EM4 AIO Suite: memory patch, widescreen fix and mod management for Emergency 4."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "em4-suite"
+path = "src/main.rs"
+
+[[bin]]
+name = "em4-suite-cli"
+path = "src/bin/cli.rs"
+
+[dependencies]
+em4-core.workspace = true
+em4-memory.workspace = true
+em4-widescreen.workspace = true
+em4-mods.workspace = true
+clap.workspace = true

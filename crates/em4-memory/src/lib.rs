@@ -7,8 +7,6 @@
 //! mods and maps. This crate sets (or clears) that flag safely.
 
 pub mod checksum;
-pub mod cli;
-pub mod detect;
 pub mod i18n;
 pub mod patcher;
 pub mod pe;
