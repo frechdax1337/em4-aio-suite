@@ -72,6 +72,7 @@ strings! {
     UpdDownloading => "Downloading {} ...", "Lade {} herunter ...";
     UpdProgress => "  {} %", "  {} %";
     UpdVerified => "Download verified (SHA-256). The installer starts now; the suite closes and restarts by itself.", "Download geprüft (SHA-256). Das Setup startet jetzt; die Suite schließt sich und startet von selbst neu.";
+    UpdVerifiedCli => "Download verified (SHA-256). The installer starts now and replaces the files as soon as this program has exited.", "Download geprüft (SHA-256). Das Setup startet jetzt und ersetzt die Dateien, sobald dieses Programm beendet ist.";
     UpdDownloadFailed => "Download failed: {}", "Download fehlgeschlagen: {}";
     UpdNoInstaller => "This release has no installer. Opening the download page instead.", "Dieses Release enthält kein Setup. Die Download-Seite wird geöffnet.";
     UpdStartFailed => "Could not start the installer: {}", "Das Setup konnte nicht gestartet werden: {}";

@@ -253,7 +253,7 @@ fn update(lang: Lang, command: &UpdateCommand) -> Outcome {
             &[&updates::describe_error(lang, &err)],
         )
     })?;
-    println!("{}", tr(lang, Key::UpdVerified));
+    println!("{}", tr(lang, Key::UpdVerifiedCli));
     // the setup waits for this program to end, then replaces the files (no restart of the GUI)
     updates::start_installer(&setup, false)
         .map_err(|err| tr_args(lang, Key::UpdStartFailed, &[&err.to_string()]))
