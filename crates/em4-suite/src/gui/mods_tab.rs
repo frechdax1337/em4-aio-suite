@@ -98,7 +98,7 @@ impl ModsTab {
             (520, 260),
             (150, 30),
         )?;
-        widgets::label(&mut self.note, t, "", (10, 296), (660, 32))?;
+        widgets::page_label(&mut self.note, t, "", (10, 296), (660, 32))?;
         widgets::open_dialog(
             &mut self.archive_dialog,
             nwg::FileDialogAction::Open,

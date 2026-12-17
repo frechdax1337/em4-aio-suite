@@ -36,6 +36,27 @@ pub fn label(
         .build(out)
 }
 
+/// The body of a tab page is white, while static controls default to the dialog grey; text
+/// placed directly on a page gets the page colour so it does not show up as grey strips.
+const PAGE: Option<[u8; 3]> = Some([255, 255, 255]);
+
+/// A label directly on a tab page (not inside a grey frame).
+pub fn page_label(
+    out: &mut nwg::Label,
+    parent: impl Into<ControlHandle>,
+    text: &str,
+    pos: Pos,
+    size: Size,
+) -> Built {
+    nwg::Label::builder()
+        .parent(parent)
+        .text(text)
+        .position(pos)
+        .size(size)
+        .background_color(PAGE)
+        .build(out)
+}
+
 pub fn checkbox(
     out: &mut nwg::CheckBox,
     parent: impl Into<ControlHandle>,
@@ -48,6 +69,23 @@ pub fn checkbox(
         .text(text)
         .position(pos)
         .size(size)
+        .build(out)
+}
+
+/// A check box directly on a tab page (not inside a grey frame).
+pub fn page_checkbox(
+    out: &mut nwg::CheckBox,
+    parent: impl Into<ControlHandle>,
+    text: &str,
+    pos: Pos,
+    size: Size,
+) -> Built {
+    nwg::CheckBox::builder()
+        .parent(parent)
+        .text(text)
+        .position(pos)
+        .size(size)
+        .background_color(PAGE)
         .build(out)
 }
 

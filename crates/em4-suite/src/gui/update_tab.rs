@@ -42,7 +42,7 @@ impl UpdateTab {
             },
         );
         let version = updates::current_version().to_string();
-        widgets::label(
+        widgets::page_label(
             &mut self.version,
             &self.tab,
             &tr_args(lang, Key::UpdVersion, &[&version, mode]),
@@ -70,7 +70,7 @@ impl UpdateTab {
             (210, 30),
         )?;
         self.install.set_enabled(false);
-        widgets::checkbox(
+        widgets::page_checkbox(
             &mut self.auto,
             &self.tab,
             tr(lang, Key::UpdAuto),
@@ -83,7 +83,7 @@ impl UpdateTab {
         } else {
             tr(lang, Key::UpdPortableHint)
         };
-        widgets::label(&mut self.hint, &self.tab, hint, (10, 264), (660, 44))?;
+        widgets::page_label(&mut self.hint, &self.tab, hint, (10, 264), (660, 44))?;
         self.hint.set_visible(!installed);
         Ok(())
     }

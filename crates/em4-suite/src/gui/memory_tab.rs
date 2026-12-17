@@ -28,7 +28,7 @@ impl MemoryTab {
             .parent(tabs)
             .build(&mut self.tab)?;
         widgets::output_box(&mut self.status, &self.tab, (10, 10), (660, 150))?;
-        widgets::checkbox(
+        widgets::page_checkbox(
             &mut self.backup,
             &self.tab,
             tr(lang, Key::MemBackup),

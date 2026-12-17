@@ -94,6 +94,26 @@ struct App {
     actions: Vec<(ControlHandle, Action)>,
 }
 
+const WINDOW_SIZE: (i32, i32) = (720, 600);
+
+/// "EM4 AIO Suite 0.3.0 (Administrator)": name, version and whether the rights are elevated.
+fn window_title(lang: Lang) -> String {
+    let mut title = format!("{} {}", tr(lang, Key::AppTitle), updates::current_version());
+    if elevate::is_elevated() {
+        title.push_str(" (Administrator)");
+    }
+    title
+}
+
+/// Top-left corner that centres the window on the primary monitor (frame included, roughly).
+fn centered_position() -> (i32, i32) {
+    let (width, height) = (WINDOW_SIZE.0 + 16, WINDOW_SIZE.1 + 39);
+    (
+        ((nwg::Monitor::width() - width) / 2).max(0),
+        ((nwg::Monitor::height() - height) / 2).max(0),
+    )
+}
+
 /// Builds the window and runs the message loop until it is closed.
 pub fn run(lang: Lang) -> Result<(), NwgError> {
     let app = App::build(lang)?;
@@ -121,6 +141,7 @@ impl App {
             .size(Some((32, 32)))
             .build(&mut app.icon)
             .is_ok();
+        let title = window_title(lang);
         nwg::Window::builder()
             .icon(has_icon.then_some(&app.icon))
             .flags(
@@ -128,9 +149,9 @@ impl App {
                     | nwg::WindowFlags::MINIMIZE_BOX
                     | nwg::WindowFlags::VISIBLE,
             )
-            .size((720, 600))
-            .position((200, 100))
-            .title(tr(lang, Key::AppTitle))
+            .size(WINDOW_SIZE)
+            .position(centered_position())
+            .title(&title)
             .build(&mut app.window)?;
         nwg::Notice::builder()
             .parent(&app.window)
@@ -193,6 +214,8 @@ impl App {
             (510, 40),
             (186, 26),
         )?;
+        // nothing to restart into when the rights are already there
+        self.restart_admin.set_visible(!elevate::is_elevated());
         widgets::open_dialog(
             &mut self.exe_dialog,
             nwg::FileDialogAction::Open,
@@ -248,7 +271,10 @@ impl App {
             Action::Browse => self.browse_for_game(),
             Action::Detect => self.detect_games(),
             Action::RestartAdmin => self.restart_as_admin(),
-            Action::WidescreenDesktopToggled => self.apply_enabled(),
+            Action::WidescreenDesktopToggled => {
+                self.widescreen.desktop_toggled();
+                self.apply_enabled();
+            }
             Action::ModsRefresh => self.refresh_all(),
             Action::WidescreenLog => self.show_widescreen_log(),
             Action::ModsOpenFolder => self.open_mods_folder(),

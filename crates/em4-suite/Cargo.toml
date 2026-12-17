@@ -31,7 +31,7 @@ clap.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 nwg = { package = "native-windows-gui", version = "1.0", default-features = false, features = ["file-dialog", "notice", "tabs", "listbox", "combobox", "frame", "textbox", "image-decoder"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_System_Threading"] }
 
 [build-dependencies]
 embed-resource = "3"

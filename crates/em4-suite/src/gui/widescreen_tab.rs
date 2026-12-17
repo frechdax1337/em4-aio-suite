@@ -42,7 +42,7 @@ impl WidescreenTab {
             .parent(tabs)
             .build(&mut self.tab)?;
         let t = &self.tab;
-        widgets::label(&mut self.status, t, "", (10, 8), (660, 20))?;
+        widgets::page_label(&mut self.status, t, "", (10, 8), (660, 20))?;
         widgets::button(
             &mut self.install,
             t,
@@ -64,7 +64,7 @@ impl WidescreenTab {
             (300, 40),
             (110, 28),
         )?;
-        widgets::label(
+        widgets::page_label(
             &mut self.settings_title,
             t,
             tr(lang, Key::WsSettings),
@@ -177,9 +177,16 @@ impl WidescreenTab {
 
     fn show_config(&self, config: &Config) {
         widgets::set_checked(&self.enabled, config.enabled);
-        widgets::set_checked(&self.desktop, config.res_x == 0 && config.res_y == 0);
-        self.res_x.set_text(&config.res_x.to_string());
-        self.res_y.set_text(&config.res_y.to_string());
+        let desktop = config.res_x == 0 && config.res_y == 0;
+        widgets::set_checked(&self.desktop, desktop);
+        // "0 x 0" means the desktop resolution; show what that is instead of zeros
+        let (res_x, res_y) = if desktop {
+            desktop_size()
+        } else {
+            (config.res_x, config.res_y)
+        };
+        self.res_x.set_text(&res_x.to_string());
+        self.res_y.set_text(&res_y.to_string());
         widgets::set_checked(&self.windowed, config.windowed);
         widgets::set_checked(&self.keep_ui, config.keep_ui_aspect_ratio);
         self.fov.set_text(&config.base_fov.to_string());
@@ -202,6 +209,19 @@ impl WidescreenTab {
         })
     }
 
+    /// Switching to a manual resolution starts from the desktop resolution, not from zeros.
+    pub fn desktop_toggled(&self) {
+        if widgets::is_checked(&self.desktop) {
+            return;
+        }
+        let (width, height) = desktop_size();
+        for (input, fallback) in [(&self.res_x, width), (&self.res_y, height)] {
+            if parse(input).is_none_or(|value| value == 0) {
+                input.set_text(&fallback.to_string());
+            }
+        }
+    }
+
     /// Enables the controls that make sense for the current state.
     pub fn apply_enabled(&self, has_game: bool, busy: bool) {
         let idle = has_game && !busy;
@@ -215,9 +235,20 @@ impl WidescreenTab {
         self.fov.set_enabled(settings);
         self.save.set_enabled(settings);
         let manual = settings && !widgets::is_checked(&self.desktop);
-        self.res_x.set_enabled(manual);
-        self.res_y.set_enabled(manual);
+        for control in [&self.res_x, &self.res_y] {
+            control.set_enabled(manual);
+        }
+        // greyed-out captions make it visible that the fields are not in use
+        for label in [&self.res_x_label, &self.res_y_label] {
+            label.set_enabled(manual);
+        }
     }
+}
+
+/// Size of the primary monitor in pixels.
+fn desktop_size() -> (u32, u32) {
+    let size = |pixels: i32| u32::try_from(pixels).unwrap_or(0);
+    (size(nwg::Monitor::width()), size(nwg::Monitor::height()))
 }
 
 fn parse(input: &nwg::TextInput) -> Option<u32> {
