@@ -263,14 +263,14 @@ dependencies = [
 
 [[package]]
 name = "em4-asi"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "em4-core"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "em4-install"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "em4-core",
  "tempfile",
@@ -288,7 +288,7 @@ dependencies = [
 
 [[package]]
 name = "em4-memory"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "em4-core",
  "tempfile",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "em4-mods"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "em4-core",
  "em4-memory",
@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "em4-setup"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "em4-core",
  "em4-install",
@@ -318,7 +318,7 @@ dependencies = [
 
 [[package]]
 name = "em4-suite"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "clap",
  "em4-core",
@@ -335,7 +335,7 @@ dependencies = [
 
 [[package]]
 name = "em4-update"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "semver",
  "serde",
@@ -347,7 +347,7 @@ dependencies = [
 
 [[package]]
 name = "em4-widescreen"
-version = "0.3.0-beta.3"
+version = "0.3.0-beta.4"
 dependencies = [
  "em4-core",
  "sha2",
