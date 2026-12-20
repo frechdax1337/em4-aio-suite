@@ -2,24 +2,23 @@
 
 # EM4 AIO Suite
 
-Memory patch, widescreen fix and mod manager for **Emergency 4**: one small Windows app, nothing to download at run time.
+Mod manager, memory patch and widescreen fix for **Emergency 4**: one small Windows app, nothing to download at run time.
 
 [Download](https://github.com/frechdax1337/em4-aio-suite/releases) · [Deutsch](README.de.md)
 
 <p align="center">
-  <img src="docs/screenshots/memory-en.png" width="48%" alt="Memory patch">
-  <img src="docs/screenshots/widescreen-en.png" width="48%" alt="Widescreen fix">
+  <img src="docs/screenshots/mods-en.png" width="80%" alt="Mod manager">
 </p>
 <p align="center">
-  <img src="docs/screenshots/mods-en.png" width="48%" alt="Mod manager">
+  <img src="docs/screenshots/patches-en.png" width="48%" alt="Patches">
   <img src="docs/screenshots/setup-en.png" width="48%" alt="Setup">
 </p>
 
 ## What it does
 
+- **Mod manager**: install mods from `.zip` / `.7z` / `.rar` or a folder (or just drag the file into the window), see what is installed, start the game with a mod, desktop shortcut per mod.
 - **Memory patch**: lets the 32-bit game use 4 GB instead of 2 GB (fixes "out of memory" crashes). Writes a backup first.
 - **Widescreen fix**: any or desktop resolution, windowed mode, correct field of view, centered menu and HUD.
-- **Mod manager**: install mods from `.zip` / `.7z` / `.rar` or a folder, start the game with a mod, desktop shortcut per mod.
 - **Updates**: the app checks GitHub releases and updates itself (SHA-256 verified).
 
 ## Install

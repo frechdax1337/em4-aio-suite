@@ -2,29 +2,36 @@
 
 mod memory_tab;
 mod mods_tab;
+mod patches_tab;
+mod theme;
 mod update_tab;
 mod widescreen_tab;
 mod widgets;
 mod worker;
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::rc::Rc;
 
 use em4_core::{GameInstall, Lang};
+use em4_suite::display::shorten_path;
 use em4_suite::strings::{Key, tr, tr_args};
 use em4_suite::updates::{self, UpdateSettings};
 use em4_suite::{elevate, ops, settings};
 use em4_update::Update;
 use nwg::{ControlHandle, Event, EventData, NwgError};
 
-use memory_tab::MemoryTab;
+use memory_tab::MemorySection;
 use mods_tab::ModsTab;
+use patches_tab::PatchesTab;
+use theme::Fonts;
 use update_tab::UpdateTab;
-use widescreen_tab::WidescreenTab;
+use widescreen_tab::WidescreenSection;
 use worker::{Msg, Queue, Reporter};
 
 static ICON: &[u8] = include_bytes!("../../../../assets/icon.ico");
+static HEADER_LOGO: &[u8] = include_bytes!("../../../../assets/header-logo.bmp");
 
 /// Everything a button can trigger.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,25 +72,32 @@ struct State {
     update: Option<Update>,
     /// An update check is running in the background.
     checking: bool,
+    /// Mods dropped onto the window that wait for their turn.
+    drops: VecDeque<PathBuf>,
 }
 
 #[derive(Default)]
 struct App {
     lang: Lang,
+    fonts: Fonts,
     icon: nwg::Icon,
+    logo: nwg::Bitmap,
     window: nwg::Window,
     notice: nwg::Notice,
-    game_label: nwg::Label,
-    game_path: nwg::TextInput,
+    logo_frame: nwg::ImageFrame,
+    title: nwg::Label,
+    game_path: nwg::Label,
+    header_line: nwg::Label,
     browse: nwg::Button,
     detect: nwg::Button,
     detected: nwg::ComboBox<String>,
     restart_admin: nwg::Button,
     exe_dialog: nwg::FileDialog,
     tabs: nwg::TabsContainer,
-    memory: MemoryTab,
-    widescreen: WidescreenTab,
     mods: ModsTab,
+    patches: PatchesTab,
+    memory: MemorySection,
+    widescreen: WidescreenSection,
     update: UpdateTab,
     /// Was this copy installed with the setup (so it can update itself)?
     installed: bool,
@@ -94,7 +108,7 @@ struct App {
     actions: Vec<(ControlHandle, Action)>,
 }
 
-const WINDOW_SIZE: (i32, i32) = (720, 600);
+const WINDOW_SIZE: (i32, i32) = (760, 664);
 
 /// "EM4 AIO Suite 0.3.0 (Administrator)": name, version and whether the rights are elevated.
 fn window_title(lang: Lang) -> String {
@@ -141,6 +155,7 @@ impl App {
             .size(Some((32, 32)))
             .build(&mut app.icon)
             .is_ok();
+        app.fonts = Fonts::build()?;
         let title = window_title(lang);
         nwg::Window::builder()
             .icon(has_icon.then_some(&app.icon))
@@ -152,70 +167,99 @@ impl App {
             .size(WINDOW_SIZE)
             .position(centered_position())
             .title(&title)
+            .accept_files(true)
             .build(&mut app.window)?;
+        theme::paint_window_white(&app.window);
+        theme::allow_drops_from_explorer(&app.window);
         nwg::Notice::builder()
             .parent(&app.window)
             .build(&mut app.notice)?;
-        app.build_game_row()?;
+        app.build_header()?;
         nwg::TabsContainer::builder()
             .parent(&app.window)
-            .position((8, 74))
-            .size((688, 352))
+            .position((8, 84))
+            .size((744, 468))
             .build(&mut app.tabs)?;
-        app.memory.build(&app.tabs, lang)?;
-        app.widescreen.build(&app.tabs, lang)?;
-        app.mods.build(&app.tabs, lang)?;
+        app.mods.build(&app.tabs, lang, &app.fonts)?;
+        app.patches.build(
+            &app.tabs,
+            lang,
+            &app.fonts,
+            &mut app.memory,
+            &mut app.widescreen,
+        )?;
         app.installed = updates::is_installed();
         *app.update_settings.borrow_mut() = UpdateSettings::load();
         let auto_check = app.update_settings.borrow().auto_check;
         app.update
             .build(&app.tabs, lang, app.installed, auto_check)?;
-        widgets::output_box(&mut app.log, &app.window, (8, 434), (688, 118))?;
+        widgets::output_box(&mut app.log, &app.window, (8, 560), (744, 94))?;
         app.actions = app.collect_actions();
         Ok(Rc::new(app))
     }
 
-    fn build_game_row(&mut self) -> Result<(), NwgError> {
+    /// Logo, program name, the chosen game and the buttons to change it.
+    fn build_header(&mut self) -> Result<(), NwgError> {
         let lang = self.lang;
         let w = &self.window;
-        widgets::label(
-            &mut self.game_label,
+        if nwg::Bitmap::builder()
+            .source_bin(Some(HEADER_LOGO))
+            .build(&mut self.logo)
+            .is_ok()
+        {
+            nwg::ImageFrame::builder()
+                .parent(w)
+                .position((18, 14))
+                .size((48, 48))
+                .bitmap(Some(&self.logo))
+                .build(&mut self.logo_frame)?;
+        }
+        widgets::styled_label(
+            &mut self.title,
             w,
-            tr(lang, Key::GameExe),
-            (8, 14),
-            (115, 20),
+            tr(lang, Key::AppTitle),
+            (80, 10),
+            (380, 34),
+            &self.fonts.title,
         )?;
-        widgets::text_input(&mut self.game_path, w, (145, 10), (350, 24), true)?;
+        widgets::muted_label(
+            &mut self.game_path,
+            w,
+            tr(lang, Key::HeaderNoGame),
+            (82, 46),
+            (450, 20),
+        )?;
+        nwg::ComboBox::builder()
+            .parent(w)
+            .position((80, 44))
+            .size((450, 200))
+            .flags(nwg::ComboBoxFlags::VISIBLE)
+            .build(&mut self.detected)?;
+        self.detected.set_visible(false);
         widgets::button(
             &mut self.browse,
             w,
             tr(lang, Key::Browse),
-            (510, 9),
-            (90, 26),
+            (552, 14),
+            (100, 28),
         )?;
         widgets::button(
             &mut self.detect,
             w,
             tr(lang, Key::Detect),
-            (608, 9),
-            (88, 26),
+            (660, 14),
+            (88, 28),
         )?;
-        nwg::ComboBox::builder()
-            .parent(w)
-            .position((145, 40))
-            .size((350, 200))
-            .flags(nwg::ComboBoxFlags::VISIBLE)
-            .build(&mut self.detected)?;
-        self.detected.set_visible(false);
         widgets::button(
             &mut self.restart_admin,
             w,
             tr(lang, Key::RestartAdmin),
-            (510, 40),
-            (186, 26),
+            (552, 46),
+            (196, 26),
         )?;
         // nothing to restart into when the rights are already there
         self.restart_admin.set_visible(!elevate::is_elevated());
+        widgets::divider(&mut self.header_line, w, (0, 78), WINDOW_SIZE.0)?;
         widgets::open_dialog(
             &mut self.exe_dialog,
             nwg::FileDialogAction::Open,
@@ -248,6 +292,21 @@ impl App {
             Event::OnButtonClick => {
                 if let Some(&(_, action)) = self.actions.iter().find(|(h, _)| *h == handle) {
                     self.perform(action);
+                }
+            }
+            Event::OnListViewItemChanged
+                if handle == self.mods.list_handle() && !self.mods.is_refilling() =>
+            {
+                self.on_mod_selection();
+            }
+            Event::OnListViewDoubleClick if handle == self.mods.list_handle() => {
+                if !self.state.borrow().busy && self.mods.selected().is_some() {
+                    self.launch(true);
+                }
+            }
+            Event::OnFileDrop if handle == self.window.handle => {
+                if let EventData::OnFileDrop(dropped) = data {
+                    self.on_files_dropped(dropped.files());
                 }
             }
             Event::OnWindowClose if handle == self.window.handle => self.on_close(data),
@@ -356,7 +415,11 @@ impl App {
             return;
         };
         match ops::game_from_path(&path) {
-            Ok(game) => self.set_game(game),
+            Ok(game) => {
+                self.detected.set_visible(false);
+                self.game_path.set_visible(true);
+                self.set_game(game);
+            }
             Err(err) => self.log_error(&err),
         }
     }
@@ -370,7 +433,9 @@ impl App {
                 .map(|g| g.root().display().to_string())
                 .collect(),
         );
+        // with several installations the list takes the place of the path
         self.detected.set_visible(found.len() > 1);
+        self.game_path.set_visible(found.len() <= 1);
         match found.first().cloned() {
             None => self.log(tr(lang, Key::DetectNone)),
             Some(first) => {
@@ -398,7 +463,8 @@ impl App {
     fn set_game(&self, game: GameInstall) {
         settings::save_last_game(&game);
         let shown = game.launch_exe().unwrap_or_else(|| game.root().to_owned());
-        self.game_path.set_text(&shown.display().to_string());
+        self.game_path
+            .set_text(&shorten_path(&shown.display().to_string(), 66));
         let folder = game.root().display().to_string();
         self.state.borrow_mut().game = Some(game);
         self.log(&tr_args(self.lang, Key::GameSelected, &[&folder]));
@@ -439,6 +505,7 @@ impl App {
                 }
                 Msg::UpdateChecked { result, manual } => self.on_update_checked(result, manual),
                 Msg::UpdateReady(path) => self.on_update_ready(&path),
+                Msg::ModStats { name, stats } => self.mods.show_stats(self.lang, &name, stats),
                 Msg::Finished => self.on_job_finished(),
             }
         }
@@ -448,11 +515,48 @@ impl App {
         self.state.borrow_mut().busy = false;
         self.refresh_all();
         let pending = self.state.borrow_mut().pending_overwrite.take();
-        let (Some((source, name)), Some(game)) = (pending, self.game()) else {
+        if let (Some((source, name)), Some(game)) = (pending, self.game()) {
+            if self.mods.confirm_overwrite(self.lang, &name) {
+                self.run_job(mods_tab::install_job(self.lang, game, source, true));
+            }
+        }
+        self.install_next_drop();
+    }
+
+    // ------------------------------------------------------------ mods
+
+    /// The selection in the mod list changed: update the details and count the files.
+    fn on_mod_selection(&self) {
+        let Some((name, path)) = self.mods.selection_changed(self.lang) else {
             return;
         };
-        if self.mods.confirm_overwrite(self.lang, &name) {
-            self.run_job(mods_tab::install_job(self.lang, game, source, true));
+        let reporter = self.queue.reporter(self.notice.sender(), self.lang);
+        let on_panic = Msg::ModStats {
+            name: name.clone(),
+            stats: None,
+        };
+        worker::spawn_detached(reporter, on_panic, mods_tab::stats_job(name, path));
+    }
+
+    /// Mods dropped onto the window are installed one after the other.
+    fn on_files_dropped(&self, files: Vec<String>) {
+        if self.require_game().is_none() {
+            return;
+        }
+        self.state
+            .borrow_mut()
+            .drops
+            .extend(files.into_iter().map(PathBuf::from));
+        self.install_next_drop();
+    }
+
+    fn install_next_drop(&self) {
+        if self.state.borrow().busy {
+            return;
+        }
+        let next = self.state.borrow_mut().drops.pop_front();
+        if let (Some(source), Some(game)) = (next, self.game()) {
+            self.run_job(mods_tab::install_job(self.lang, game, source, false));
         }
     }
 
@@ -466,6 +570,7 @@ impl App {
         if let Err(err) = self.mods.refresh(lang, game.as_ref()) {
             self.log_error(&format!("{}: {err}", tr(lang, Key::CtxMods)));
         }
+        self.on_mod_selection();
         self.apply_enabled();
     }
 

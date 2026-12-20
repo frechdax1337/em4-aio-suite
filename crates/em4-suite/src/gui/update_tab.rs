@@ -46,15 +46,15 @@ impl UpdateTab {
             &mut self.version,
             &self.tab,
             &tr_args(lang, Key::UpdVersion, &[&version, mode]),
-            (10, 12),
-            (660, 20),
+            (12, 14),
+            (696, 20),
         )?;
-        widgets::output_box(&mut self.status, &self.tab, (10, 40), (660, 140))?;
+        widgets::output_box(&mut self.status, &self.tab, (12, 44), (696, 150))?;
         widgets::button(
             &mut self.check,
             &self.tab,
             tr(lang, Key::UpdCheckNow),
-            (10, 192),
+            (12, 208),
             (150, 30),
         )?;
         let install_key = if installed {
@@ -66,7 +66,7 @@ impl UpdateTab {
             &mut self.install,
             &self.tab,
             tr(lang, install_key),
-            (170, 192),
+            (172, 208),
             (210, 30),
         )?;
         self.install.set_enabled(false);
@@ -74,8 +74,8 @@ impl UpdateTab {
             &mut self.auto,
             &self.tab,
             tr(lang, Key::UpdAuto),
-            (10, 234),
-            (660, 22),
+            (12, 252),
+            (696, 22),
         )?;
         widgets::set_checked(&self.auto, auto_check);
         let hint = if installed {
@@ -83,7 +83,7 @@ impl UpdateTab {
         } else {
             tr(lang, Key::UpdPortableHint)
         };
-        widgets::page_label(&mut self.hint, &self.tab, hint, (10, 264), (660, 44))?;
+        widgets::muted_label(&mut self.hint, &self.tab, hint, (12, 282), (696, 44))?;
         self.hint.set_visible(!installed);
         Ok(())
     }

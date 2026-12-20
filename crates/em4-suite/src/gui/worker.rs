@@ -28,6 +28,11 @@ pub enum Msg {
     },
     /// The installer of an update is downloaded and verified; start it and quit.
     UpdateReady(PathBuf),
+    /// The files of a mod were counted (`None` if that failed).
+    ModStats {
+        name: String,
+        stats: Option<em4_mods::FolderStats>,
+    },
     /// Always the last message of a job.
     Finished,
 }

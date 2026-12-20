@@ -27,6 +27,37 @@ pub struct ModInfo {
     pub path: PathBuf,
 }
 
+/// How much is in a mod folder.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FolderStats {
+    pub files: u64,
+    pub bytes: u64,
+}
+
+/// Counts the files below `path` and adds up their sizes. Links are counted as files and not
+/// followed; unreadable entries are skipped. Blocking; call it from a worker thread.
+pub fn folder_stats(path: &Path) -> FolderStats {
+    let mut stats = FolderStats::default();
+    let mut pending = vec![path.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else {
+                stats.files += 1;
+                stats.bytes += entry.metadata().map_or(0, |m| m.len());
+            }
+        }
+    }
+    stats
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct InstallOptions {
     /// Replace a mod folder of the same name (default: refuse).

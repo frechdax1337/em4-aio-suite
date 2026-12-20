@@ -1,4 +1,4 @@
-//! Tab "Memory patch": large-address-aware flag of the game executables.
+//! Section "Memory patch" of the Patches tab: large-address-aware flag of the game executables.
 
 use em4_core::{GameInstall, Lang};
 use em4_memory::patcher::PatchOptions;
@@ -7,13 +7,18 @@ use em4_suite::strings::{Key, tr};
 use nwg::ControlHandle;
 
 use super::Action;
+use super::theme::Fonts;
 use super::widgets::{self, Built};
 use super::worker::Reporter;
 
+/// Height of the section, so the next one can be placed below it.
+pub const HEIGHT: i32 = 152;
+
 #[derive(Default)]
-pub struct MemoryTab {
-    tab: nwg::Tab,
-    status: nwg::TextBox,
+pub struct MemorySection {
+    title: nwg::Label,
+    info: nwg::Label,
+    status: nwg::Label,
     backup: nwg::CheckBox,
     patch: nwg::Button,
     restore: nwg::Button,
@@ -21,48 +26,61 @@ pub struct MemoryTab {
     backup_only: nwg::Button,
 }
 
-impl MemoryTab {
-    pub fn build(&mut self, tabs: &nwg::TabsContainer, lang: Lang) -> Built {
-        nwg::Tab::builder()
-            .text(tr(lang, Key::TabMemory))
-            .parent(tabs)
-            .build(&mut self.tab)?;
-        widgets::output_box(&mut self.status, &self.tab, (10, 10), (660, 150))?;
+impl MemorySection {
+    /// Builds the controls on `page`, starting `top` pixels from its upper edge.
+    pub fn build(&mut self, page: &nwg::Tab, lang: Lang, fonts: &Fonts, top: i32) -> Built {
+        widgets::styled_label(
+            &mut self.title,
+            page,
+            tr(lang, Key::TabMemory),
+            (12, top),
+            (400, 24),
+            &fonts.heading,
+        )?;
+        widgets::muted_label(
+            &mut self.info,
+            page,
+            tr(lang, Key::MemInfo),
+            (12, top + 26),
+            (700, 18),
+        )?;
+        widgets::page_label(&mut self.status, page, "", (12, top + 52), (700, 40))?;
         widgets::page_checkbox(
             &mut self.backup,
-            &self.tab,
+            page,
             tr(lang, Key::MemBackup),
-            (10, 172),
+            (12, top + 96),
             (240, 22),
         )?;
         widgets::set_checked(&self.backup, true);
+        let row = top + 124;
         widgets::button(
             &mut self.patch,
-            &self.tab,
+            page,
             tr(lang, Key::MemPatch),
-            (10, 202),
-            (150, 30),
+            (12, row),
+            (100, 28),
         )?;
         widgets::button(
             &mut self.restore,
-            &self.tab,
+            page,
             tr(lang, Key::MemRestore),
-            (170, 202),
-            (210, 30),
+            (120, row),
+            (210, 28),
         )?;
         widgets::button(
             &mut self.unpatch,
-            &self.tab,
+            page,
             tr(lang, Key::MemUnpatch),
-            (390, 202),
-            (230, 30),
+            (338, row),
+            (220, 28),
         )?;
         widgets::button(
             &mut self.backup_only,
-            &self.tab,
+            page,
             tr(lang, Key::MemBackupOnly),
-            (10, 242),
-            (150, 30),
+            (566, row),
+            (140, 28),
         )
     }
 
@@ -77,7 +95,7 @@ impl MemoryTab {
 
     pub fn refresh(&self, lang: Lang, game: Option<&GameInstall>) {
         let text = match game {
-            Some(game) => ops::memory_status(lang, game).join("\r\n"),
+            Some(game) => ops::memory_status(lang, game).join("\n"),
             None => tr(lang, Key::NoGameFolder).to_owned(),
         };
         self.status.set_text(&text);

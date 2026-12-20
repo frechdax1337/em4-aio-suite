@@ -24,7 +24,6 @@ macro_rules! strings {
 strings! {
     // General
     AppTitle => "EM4 AIO Suite", "EM4 AIO Suite";
-    GameExe => "Game executable:", "Spiel-Programmdatei:";
     Browse => "Browse...", "Durchsuchen...";
     Detect => "Detect", "Erkennen";
     RestartAdmin => "Restart as administrator", "Als Administrator neu starten";
@@ -45,8 +44,12 @@ strings! {
     Done => "Done.", "Fertig.";
     QuitBusy => "A task is still running. Quit anyway?", "Es läuft noch eine Aufgabe. Trotzdem beenden?";
     Busy => "Another task is still running.", "Es läuft noch eine andere Aufgabe.";
+    TabPatches => "Patches", "Patches";
     TabMemory => "Memory patch", "Speicher-Patch";
     TabWidescreen => "Widescreen fix", "Widescreen-Fix";
+    MemInfo => "Lets the 32-bit game use 4 GB of memory instead of 2 GB. Needed only once.", "Das 32-Bit-Spiel nutzt 4 statt 2 GB Arbeitsspeicher. Nur einmal nötig.";
+    WsInfo => "Resolution, windowed mode and field of view. Set it up once.", "Auflösung, Fenstermodus und Sichtfeld. Einmal einrichten.";
+    HeaderNoGame => "No game selected", "Kein Spiel ausgewählt";
     TabMods => "Mods", "Mods";
     CtxMemory => "Memory patch", "Speicher-Patch";
     CtxWidescreen => "Widescreen fix", "Widescreen-Fix";
@@ -120,10 +123,21 @@ strings! {
     WsConfigLoadFailed => "Settings could not be loaded: {}", "Einstellungen konnten nicht geladen werden: {}";
 
     // Mods
+    ModsHeading => "Installed mods", "Installierte Mods";
+    ModsHeadingCount => "Installed mods ({})", "Installierte Mods ({})";
+    ModsColName => "Mod", "Mod";
+    ModsColDate => "Modified", "Geändert";
+    ModsNoneTitle => "No mod selected", "Kein Mod ausgewählt";
+    ModsNoneHint => "Pick a mod in the list to start the game with it.", "Einen Mod in der Liste wählen, um das Spiel damit zu starten.";
+    ModsEmptyTitle => "No mods yet", "Noch keine Mods";
+    ModsEmptyHint => "Install one with the buttons below or drag a .zip, .7z or .rar file into this window.", "Mit den Knöpfen unten installieren oder eine .zip-, .7z- oder .rar-Datei in dieses Fenster ziehen.";
+    ModsDropHint => "Tip: drag a .zip, .7z or .rar file into this window to install it.", "Tipp: eine .zip-, .7z- oder .rar-Datei in dieses Fenster ziehen, um sie zu installieren.";
+    ModsCounting => "Counting files...", "Zähle Dateien...";
+    ModsStats => "{} files, {}", "{} Dateien, {}";
+    ModsStartSelected => "Start game with this mod", "Spiel mit diesem Mod starten";
     ModsInstall => "Install mod...", "Mod installieren...";
     ModsInstallFolder => "Install folder...", "Ordner installieren...";
     ModsUninstall => "Uninstall", "Deinstallieren";
-    ModsLaunch => "Launch game with selected mod", "Spiel mit gewähltem Mod starten";
     ModsLaunchPlain => "Launch game (no mod)", "Spiel starten (ohne Mod)";
     ModsOpen => "Open Mods folder", "Mods-Ordner öffnen";
     ModsRefresh => "Refresh", "Aktualisieren";

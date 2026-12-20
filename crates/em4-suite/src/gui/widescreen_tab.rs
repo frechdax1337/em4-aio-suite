@@ -1,4 +1,4 @@
-//! Tab "Widescreen fix": install the ASI plugin and edit its settings.
+//! Section "Widescreen fix" of the Patches tab: install the ASI plugin and edit its settings.
 
 use em4_core::{GameInstall, Lang};
 use em4_suite::ops::Report;
@@ -7,20 +7,20 @@ use em4_suite::widescreen::{self as ws, Config};
 use nwg::ControlHandle;
 
 use super::Action;
+use super::theme::Fonts;
 use super::widgets::{self, Built};
 use super::worker::Reporter;
 
 const LOG_LINES: usize = 50;
 
 #[derive(Default)]
-pub struct WidescreenTab {
-    tab: nwg::Tab,
+pub struct WidescreenSection {
+    title: nwg::Label,
+    info: nwg::Label,
     status: nwg::Label,
     install: nwg::Button,
     uninstall: nwg::Button,
     view_log: nwg::Button,
-    settings_title: nwg::Label,
-    settings: nwg::Frame,
     enabled: nwg::CheckBox,
     desktop: nwg::CheckBox,
     res_x_label: nwg::Label,
@@ -35,111 +35,129 @@ pub struct WidescreenTab {
     installed: std::cell::Cell<bool>,
 }
 
-impl WidescreenTab {
-    pub fn build(&mut self, tabs: &nwg::TabsContainer, lang: Lang) -> Built {
-        nwg::Tab::builder()
-            .text(tr(lang, Key::TabWidescreen))
-            .parent(tabs)
-            .build(&mut self.tab)?;
-        let t = &self.tab;
-        widgets::page_label(&mut self.status, t, "", (10, 8), (660, 20))?;
+impl WidescreenSection {
+    /// Builds the controls on `page`, starting `top` pixels from its upper edge.
+    pub fn build(&mut self, page: &nwg::Tab, lang: Lang, fonts: &Fonts, top: i32) -> Built {
+        widgets::styled_label(
+            &mut self.title,
+            page,
+            tr(lang, Key::TabWidescreen),
+            (12, top),
+            (400, 24),
+            &fonts.heading,
+        )?;
+        widgets::muted_label(
+            &mut self.info,
+            page,
+            tr(lang, Key::WsInfo),
+            (12, top + 26),
+            (700, 18),
+        )?;
+        widgets::page_label(&mut self.status, page, "", (12, top + 52), (700, 20))?;
+        let buttons = top + 78;
         widgets::button(
             &mut self.install,
-            t,
+            page,
             tr(lang, Key::WsInstall),
-            (10, 40),
-            (150, 28),
+            (12, buttons),
+            (130, 28),
         )?;
         widgets::button(
             &mut self.uninstall,
-            t,
+            page,
             tr(lang, Key::WsUninstall),
-            (170, 40),
+            (150, buttons),
             (120, 28),
         )?;
         widgets::button(
             &mut self.view_log,
-            t,
+            page,
             tr(lang, Key::WsViewLog),
-            (300, 40),
+            (278, buttons),
             (110, 28),
         )?;
-        widgets::page_label(
-            &mut self.settings_title,
-            t,
-            tr(lang, Key::WsSettings),
-            (10, 90),
-            (200, 18),
-        )?;
-        nwg::Frame::builder()
-            .parent(t)
-            .position((10, 110))
-            .size((660, 190))
-            .flags(nwg::FrameFlags::VISIBLE | nwg::FrameFlags::BORDER)
-            .build(&mut self.settings)?;
-        self.build_settings(lang)
+        self.build_settings(page, lang, top + 118)
     }
 
-    fn build_settings(&mut self, lang: Lang) -> Built {
-        let f = &self.settings;
-        widgets::checkbox(
+    /// Two columns of settings below the buttons.
+    fn build_settings(&mut self, page: &nwg::Tab, lang: Lang, top: i32) -> Built {
+        let (left, right) = (12, 400);
+        widgets::page_checkbox(
             &mut self.enabled,
-            f,
+            page,
             tr(lang, Key::WsEnabled),
-            (15, 10),
+            (left, top),
             (250, 22),
         )?;
-        widgets::checkbox(
+        widgets::page_checkbox(
             &mut self.desktop,
-            f,
+            page,
             tr(lang, Key::WsDesktopRes),
-            (15, 36),
-            (300, 22),
+            (left, top + 28),
+            (340, 22),
         )?;
-        widgets::label(
+        widgets::page_label(
             &mut self.res_x_label,
-            f,
+            page,
             tr(lang, Key::WsResX),
-            (35, 68),
-            (70, 20),
+            (left + 22, top + 62),
+            (60, 20),
         )?;
-        widgets::text_input(&mut self.res_x, f, (110, 64), (80, 24), false)?;
-        widgets::label(
+        widgets::text_input(
+            &mut self.res_x,
+            page,
+            (left + 86, top + 58),
+            (80, 24),
+            false,
+        )?;
+        widgets::page_label(
             &mut self.res_y_label,
-            f,
+            page,
             tr(lang, Key::WsResY),
-            (220, 68),
-            (70, 20),
+            (left + 186, top + 62),
+            (60, 20),
         )?;
-        widgets::text_input(&mut self.res_y, f, (295, 64), (80, 24), false)?;
-        widgets::checkbox(
+        widgets::text_input(
+            &mut self.res_y,
+            page,
+            (left + 250, top + 58),
+            (80, 24),
+            false,
+        )?;
+        widgets::page_checkbox(
             &mut self.windowed,
-            f,
+            page,
             tr(lang, Key::WsWindowed),
-            (15, 94),
+            (right, top),
             (250, 22),
         )?;
-        widgets::checkbox(
+        widgets::page_checkbox(
             &mut self.keep_ui,
-            f,
+            page,
             tr(lang, Key::WsKeepUi),
-            (15, 120),
+            (right, top + 28),
             (300, 22),
         )?;
-        widgets::label(
+        widgets::page_label(
             &mut self.fov_label,
-            f,
+            page,
             tr(lang, Key::WsFov),
-            (15, 152),
+            (right, top + 62),
             (190, 20),
         )?;
-        widgets::text_input(&mut self.fov, f, (210, 148), (80, 24), false)?;
+        widgets::text_input(
+            &mut self.fov,
+            page,
+            (right + 196, top + 58),
+            (80, 24),
+            false,
+        )?;
         widgets::button(
             &mut self.save,
-            f,
+            page,
             tr(lang, Key::WsSave),
-            (470, 146),
-            (170, 28),
+            (right + 106, top + 96),
+            (190, 28),
         )
     }
 

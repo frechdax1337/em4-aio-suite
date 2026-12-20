@@ -996,3 +996,20 @@ fn plain_exe_gets_a_lnk_shortcut() {
         assert_eq!(fields[1], "-game");
     }
 }
+
+#[test]
+fn folder_stats_counts_files_and_bytes_below_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("a/b")).unwrap();
+    std::fs::write(dir.path().join("top.txt"), [0u8; 10]).unwrap();
+    std::fs::write(dir.path().join("a/one.bin"), [0u8; 100]).unwrap();
+    std::fs::write(dir.path().join("a/b/two.bin"), [0u8; 1000]).unwrap();
+
+    let stats = em4_mods::folder_stats(dir.path());
+    assert_eq!(stats.files, 3);
+    assert_eq!(stats.bytes, 1110);
+    assert_eq!(
+        em4_mods::folder_stats(&dir.path().join("missing")),
+        em4_mods::FolderStats::default()
+    );
+}

@@ -6,6 +6,7 @@ Needs Pillow. Outputs next to this script:
   logo.png         512x512 logo (README, release page)
   icon.ico         app icon with 16..256 px sizes (PNG-compressed entries)
   setup-logo.bmp   96x96, composited on the standard dialog grey for the installer window
+  header-logo.bmp  48x48, composited on white for the header of the suite window
 """
 
 import io
@@ -18,6 +19,7 @@ import math
 HERE = Path(__file__).resolve().parent
 SCALE = 1024  # drawing canvas; everything is drawn once and downsampled
 DIALOG_GREY = (240, 240, 240)
+WHITE = (255, 255, 255)
 
 
 def font(size):
@@ -114,6 +116,11 @@ def main():
     background = Image.new("RGBA", small.size, DIALOG_GREY + (255,))
     background.alpha_composite(small)
     background.convert("RGB").save(HERE / "setup-logo.bmp")
+
+    header = resized(full, 48)
+    white = Image.new("RGBA", header.size, WHITE + (255,))
+    white.alpha_composite(header)
+    white.convert("RGB").save(HERE / "header-logo.bmp")
 
 
 if __name__ == "__main__":

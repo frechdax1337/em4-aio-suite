@@ -2,24 +2,23 @@
 
 # EM4 AIO Suite
 
-Speicher-Patch, Widescreen-Fix und Mod-Verwaltung für **Emergency 4**: eine kleine Windows-App, zur Laufzeit wird nichts heruntergeladen.
+Mod-Verwaltung, Speicher-Patch und Widescreen-Fix für **Emergency 4**: eine kleine Windows-App, zur Laufzeit wird nichts heruntergeladen.
 
 [Download](https://github.com/frechdax1337/em4-aio-suite/releases) · [English](README.md)
 
 <p align="center">
-  <img src="docs/screenshots/memory-de.png" width="48%" alt="Speicher-Patch">
-  <img src="docs/screenshots/widescreen-de.png" width="48%" alt="Widescreen-Fix">
+  <img src="docs/screenshots/mods-de.png" width="80%" alt="Mod-Verwaltung">
 </p>
 <p align="center">
-  <img src="docs/screenshots/mods-de.png" width="48%" alt="Mod-Verwaltung">
+  <img src="docs/screenshots/patches-de.png" width="48%" alt="Patches">
   <img src="docs/screenshots/setup-de.png" width="48%" alt="Einrichtung">
 </p>
 
 ## Was es kann
 
+- **Mod-Verwaltung**: Mods aus `.zip` / `.7z` / `.rar` oder Ordner installieren (oder die Datei einfach ins Fenster ziehen), Installiertes ansehen, Spiel mit Mod starten, Desktop-Verknüpfung pro Mod.
 - **Speicher-Patch**: das 32-Bit-Spiel nutzt bis zu 4 statt 2 GB (gegen „Out of Memory“-Abstürze). Vorher entsteht eine Sicherung.
 - **Widescreen-Fix**: freie oder Desktop-Auflösung, Fenstermodus, korrektes Sichtfeld, zentriertes Menü und HUD.
-- **Mod-Verwaltung**: Mods aus `.zip` / `.7z` / `.rar` oder Ordner installieren, Spiel mit Mod starten, Desktop-Verknüpfung pro Mod.
 - **Updates**: die App prüft die GitHub-Releases und aktualisiert sich selbst (SHA-256 geprüft).
 
 ## Installation

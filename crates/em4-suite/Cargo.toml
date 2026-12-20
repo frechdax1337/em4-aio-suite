@@ -30,8 +30,8 @@ em4-update.workspace = true
 clap.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-nwg = { package = "native-windows-gui", version = "1.0", default-features = false, features = ["file-dialog", "notice", "tabs", "listbox", "combobox", "frame", "textbox", "image-decoder"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_System_Threading"] }
+nwg = { package = "native-windows-gui", version = "1.0", default-features = false, features = ["file-dialog", "notice", "tabs", "listbox", "combobox", "frame", "textbox", "image-decoder", "list-view", "image-list"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Com", "Win32_UI_WindowsAndMessaging", "Win32_Security", "Win32_System_Threading", "Win32_System_Time", "Win32_Graphics_Gdi"] }
 
 [build-dependencies]
 embed-resource = "3"
