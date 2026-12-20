@@ -6,16 +6,14 @@ Speicher-Patch, Widescreen-Fix und Mod-Verwaltung für **Emergency 4**: eine kle
 
 [Download](https://github.com/frechdax1337/em4-aio-suite/releases) · [English](README.md)
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/memory-de.png" alt="Speicher-Patch"></td>
-    <td><img src="docs/screenshots/widescreen-de.png" alt="Widescreen-Fix"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/mods-de.png" alt="Mod-Verwaltung"></td>
-    <td><img src="docs/screenshots/setup-de.png" alt="Einrichtung"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/memory-de.png" width="48%" alt="Speicher-Patch">
+  <img src="docs/screenshots/widescreen-de.png" width="48%" alt="Widescreen-Fix">
+</p>
+<p align="center">
+  <img src="docs/screenshots/mods-de.png" width="48%" alt="Mod-Verwaltung">
+  <img src="docs/screenshots/setup-de.png" width="48%" alt="Einrichtung">
+</p>
 
 ## Was es kann
 

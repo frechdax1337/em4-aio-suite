@@ -6,16 +6,14 @@ Memory patch, widescreen fix and mod manager for **Emergency 4**: one small Wind
 
 [Download](https://github.com/frechdax1337/em4-aio-suite/releases) · [Deutsch](README.de.md)
 
-<table>
-  <tr>
-    <td><img src="docs/screenshots/memory-en.png" alt="Memory patch"></td>
-    <td><img src="docs/screenshots/widescreen-en.png" alt="Widescreen fix"></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/mods-en.png" alt="Mod manager"></td>
-    <td><img src="docs/screenshots/setup-en.png" alt="Setup"></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/screenshots/memory-en.png" width="48%" alt="Memory patch">
+  <img src="docs/screenshots/widescreen-en.png" width="48%" alt="Widescreen fix">
+</p>
+<p align="center">
+  <img src="docs/screenshots/mods-en.png" width="48%" alt="Mod manager">
+  <img src="docs/screenshots/setup-en.png" width="48%" alt="Setup">
+</p>
 
 ## What it does
 
