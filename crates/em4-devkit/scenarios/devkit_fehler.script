@@ -1,0 +1,10 @@
+// em4-devkit Abnahmetest: absichtlicher Skriptfehler in Zeile 7.
+// Die Funktion DevkitGibtEsNicht gibt es nicht; CINT meldet das beim Aufruf.
+bool OnLoad()
+{
+	System::Log("DVK-FEHLERTEST start");
+	int x = 1;
+	DevkitGibtEsNicht(x);
+	Process::Kill();
+	return true;
+}

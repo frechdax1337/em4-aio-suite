@@ -1,0 +1,37 @@
+[package]
+name = "em4-devkit"
+description = "Developer bridge into a running Emergency 4 (x86 ASI plugin) plus its command-line client: engine log, script errors, console, eval, object/API dump, screenshots, test runs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "em4devkit"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "em4-devkit"
+path = "src/bin/em4-devkit.rs"
+
+[dependencies]
+em4-core.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap.workspace = true
+
+# The in-game runtime only exists for the 32-bit Windows game process; the
+# protocol, parsers and the client build and are tested on every host.
+[target.'cfg(all(windows, target_arch = "x86"))'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }

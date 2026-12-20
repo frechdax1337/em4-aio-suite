@@ -277,6 +277,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "em4-devkit"
+version = "0.3.0-beta.4"
+dependencies = [
+ "clap",
+ "em4-core",
+ "serde",
+ "serde_json",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "em4-install"
 version = "0.3.0-beta.4"
 dependencies = [

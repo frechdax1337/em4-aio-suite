@@ -1,0 +1,21 @@
+{
+  "name": "abnahme-fuchsburg",
+  "description": "Phase-2 acceptance test: Fuchsburg endless game without a menu click, object dump, API dump, deliberate script error with file and line and no error box, screenshot, quit.",
+  "mod": "Fuchsburg Modifikation",
+  "windowed": true,
+  "test_mode": true,
+  "start_timeout_ms": 180000,
+  "steps": [
+    { "wait_log": { "pattern": "Loading gamma ramp", "timeout_ms": 600000 } },
+    { "wait_log": { "pattern": "Loading gamma ramp", "timeout_ms": 600000 } },
+    { "sleep": { "ms": 1500 } },
+    { "freeplay": { "map": "main" } },
+    { "wait_log": { "pattern": "STARTSCRIPT: Status 6 abgeschlossen", "timeout_ms": 900000 } },
+    { "dump_objects": { "path": "objects.json", "min_objects": 1 } },
+    { "api_dump": { "path": "api.json" } },
+    { "run_script": { "path": "devkit_fehler.script" } },
+    { "expect_error": { "file_contains": "devkit_fehler", "line": 7, "message_contains": "DevkitGibtEsNicht" } },
+    { "screenshot": { "path": "bild.jpg" } },
+    { "quit": {} }
+  ]
+}
