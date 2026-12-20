@@ -16,6 +16,7 @@ em4-widescreen = { path = "crates/em4-widescreen" }
 em4-mods = { path = "crates/em4-mods" }
 em4-install = { path = "crates/em4-install" }
 em4-update = { path = "crates/em4-update" }
+em4-devkit = { path = "crates/em4-devkit" }
 clap = { version = "4", features = ["derive"] }
 tempfile = "3"
 

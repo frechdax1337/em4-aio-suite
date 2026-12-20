@@ -611,8 +611,43 @@ fn wait_exit(child: &mut Child, timeout: Duration) -> Option<std::process::ExitS
     }
 }
 
-/// Runs a scenario and writes `report.json` and `report.md` to `opts.out_dir`.
+/// What [`run_with`] reports while a scenario runs.
+#[derive(Debug, Clone, Copy)]
+pub enum Progress<'a> {
+    /// The game is started (or attached to); waiting for the plugin's pipe.
+    Connecting,
+    /// Step `index` (1-based) of `total` begins.
+    StepStarted {
+        index: usize,
+        total: usize,
+        kind: &'static str,
+    },
+    /// A step ended.
+    StepDone(&'a StepResult),
+}
+
+/// Runs a scenario and writes `report.json` and `report.md` to `opts.out_dir`. Progress goes to
+/// standard error.
 pub fn run(scn: &Scenario, opts: &RunOptions) -> io::Result<Report> {
+    run_with(scn, opts, &mut |progress| {
+        if let Progress::StepDone(st) = progress {
+            eprintln!(
+                "[{}] step {} {}: {}",
+                if st.ok { "ok" } else { "FAIL" },
+                st.index,
+                st.kind,
+                st.error.as_deref().unwrap_or("done")
+            );
+        }
+    })
+}
+
+/// Like [`run`], with every step announced to `on_progress`.
+pub fn run_with(
+    scn: &Scenario,
+    opts: &RunOptions,
+    on_progress: &mut dyn FnMut(Progress<'_>),
+) -> io::Result<Report> {
     fs::create_dir_all(&opts.out_dir)?;
     let started_at = Instant::now();
     let scripts_dir = opts.game_dir.join("scripts");
@@ -648,6 +683,7 @@ pub fn run(scn: &Scenario, opts: &RunOptions) -> io::Result<Report> {
     }
     let game_pid = child.as_ref().map(Child::id);
 
+    on_progress(Progress::Connecting);
     let connected = Client::connect(Duration::from_millis(scn.start_timeout_ms));
     // The widescreen plugin has read its INI long before the devkit's pipe exists.
     if let Some(g) = ini_guard.take() {
@@ -676,7 +712,13 @@ pub fn run(scn: &Scenario, opts: &RunOptions) -> io::Result<Report> {
                 mark: cursor,
                 quit_sent: false,
             };
+            let total = scn.steps.len();
             for (index, step) in scn.steps.iter().enumerate() {
+                on_progress(Progress::StepStarted {
+                    index: index + 1,
+                    total,
+                    kind: step.kind(),
+                });
                 let t = Instant::now();
                 let result = runner.step(step);
                 let ms = u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -684,13 +726,6 @@ pub fn run(scn: &Scenario, opts: &RunOptions) -> io::Result<Report> {
                     Ok(v) => (true, None, v),
                     Err(err) => (false, Some(err), Value::Null),
                 };
-                eprintln!(
-                    "[{}] step {} {}: {}",
-                    if step_ok { "ok" } else { "FAIL" },
-                    index + 1,
-                    step.kind(),
-                    error.as_deref().unwrap_or("done")
-                );
                 steps.push(StepResult {
                     index: index + 1,
                     kind: step.kind().into(),
@@ -699,6 +734,9 @@ pub fn run(scn: &Scenario, opts: &RunOptions) -> io::Result<Report> {
                     error,
                     detail,
                 });
+                if let Some(done) = steps.last() {
+                    on_progress(Progress::StepDone(done));
+                }
                 if !step_ok {
                     ok = false;
                     let shot = opts.out_dir.join("failure.jpg");

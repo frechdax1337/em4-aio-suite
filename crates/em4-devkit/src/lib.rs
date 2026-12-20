@@ -25,6 +25,7 @@
 //! | [`scripts`] | generated EM4 scripts (object dump) and the parser for their output |
 //! | [`text`] | Windows-1252 decoding of engine strings |
 //! | [`config`] | INI / environment switches |
+//! | [`install`] | plugin file in the game folder, finding a built plugin DLL |
 //! | [`engine`] | the `Em4.exe` 1.3f addresses and the bytes expected there |
 //! | [`client`], [`testrun`] (Windows) | pipe client, game launcher and scenario runner |
 //! | `rt` (x86 Windows only) | hooks, main-thread job queue, pipe server, exports |
@@ -33,6 +34,7 @@ pub mod cinterr;
 pub mod config;
 pub mod engine;
 pub mod gvalue;
+pub mod install;
 pub mod logstore;
 pub mod protocol;
 pub mod scripts;

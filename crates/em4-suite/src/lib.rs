@@ -8,3 +8,4 @@ pub mod shell;
 pub mod strings;
 pub mod updates;
 pub mod widescreen;
+pub mod workshop;

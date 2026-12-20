@@ -23,6 +23,7 @@ fn main() {
 mod cli {
     use clap::{Parser, Subcommand};
     use em4devkit::client::Client;
+    use em4devkit::install;
     use em4devkit::protocol::{Command, FreeplayMap, LogLine, ScriptError};
     use em4devkit::testrun::{self, Launch, RunOptions, Scenario};
     use serde_json::Value;
@@ -197,44 +198,6 @@ mod cli {
         );
     }
 
-    fn default_dll() -> Option<PathBuf> {
-        let exe = std::env::current_exe().ok()?;
-        let dir = exe.parent()?;
-        let candidates = [
-            dir.join("em4devkit.dll"),
-            dir.join("..")
-                .join("i686-pc-windows-msvc")
-                .join("release")
-                .join("em4devkit.dll"),
-            dir.join("..")
-                .join("..")
-                .join("i686-pc-windows-msvc")
-                .join("release")
-                .join("em4devkit.dll"),
-        ];
-        // The host build also produces an (empty) x64 DLL next to the program: skip it.
-        candidates
-            .into_iter()
-            .find(|p| std::fs::read(p).is_ok_and(|b| is_x86_dll(&b)))
-    }
-
-    /// Is `bytes` a 32-bit x86 PE DLL?
-    fn is_x86_dll(bytes: &[u8]) -> bool {
-        let Some(pe) = bytes
-            .get(0x3C..0x40)
-            .and_then(|b| b.try_into().ok())
-            .map(u32::from_le_bytes)
-        else {
-            return false;
-        };
-        let pe = pe as usize;
-        bytes.get(pe..pe + 4) == Some(b"PE\0\0")
-            && bytes.get(pe + 4..pe + 6) == Some(&[0x4C, 0x01])
-            && bytes
-                .get(pe + 22..pe + 24)
-                .is_some_and(|c| u16::from_le_bytes([c[0], c[1]]) & 0x2000 != 0)
-    }
-
     pub fn main() -> io::Result<()> {
         let cli = Cli::parse();
         match &cli.command {
@@ -354,23 +317,16 @@ mod cli {
                 println!("{{\"pid\": {}}}", child.id());
             }
             Cmd::InstallPlugin { dll } => {
-                let src = dll.clone().or_else(default_dll).ok_or_else(|| {
-                    io::Error::other(
-                        "plugin DLL not found; build it with `cargo build -p em4-devkit --lib \
-                         --release --target i686-pc-windows-msvc` or pass --dll",
-                    )
-                })?;
-                let bytes = std::fs::read(&src)?;
-                if !is_x86_dll(&bytes) {
-                    return Err(io::Error::other(format!(
-                        "{} is not a 32-bit x86 DLL",
-                        src.display()
-                    )));
-                }
-                let scripts = game_dir(&cli)?.join("scripts");
-                std::fs::create_dir_all(&scripts)?;
-                let dst = scripts.join("em4-devkit.asi");
-                std::fs::write(&dst, &bytes)?;
+                let src = dll
+                    .clone()
+                    .or_else(install::find_dll_near_program)
+                    .ok_or_else(|| {
+                        io::Error::other(
+                            "plugin DLL not found; build it with `cargo build -p em4-devkit --lib \
+                             --release --target i686-pc-windows-msvc` or pass --dll",
+                        )
+                    })?;
+                let dst = install::install(&game_dir(&cli)?, &src)?;
                 println!(
                     "installed {} -> {}\nThe plugin stays inactive unless EM4_DEVKIT=1 is set \
                      (em4-devkit launch/test do that) or scripts\\em4-devkit.ini says Enabled = 1.",
@@ -379,13 +335,12 @@ mod cli {
                 );
             }
             Cmd::UninstallPlugin => {
-                let dst = game_dir(&cli)?.join("scripts").join("em4-devkit.asi");
-                match std::fs::remove_file(&dst) {
-                    Ok(()) => println!("removed {}", dst.display()),
-                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                        println!("not installed: {}", dst.display())
-                    }
-                    Err(e) => return Err(e),
+                let dir = game_dir(&cli)?;
+                let dst = install::plugin_path(&dir);
+                if install::uninstall(&dir)? {
+                    println!("removed {}", dst.display());
+                } else {
+                    println!("not installed: {}", dst.display());
                 }
             }
             Cmd::Test {
@@ -427,16 +382,5 @@ mod cli {
             }
         }
         Ok(())
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::is_x86_dll;
-
-        #[test]
-        fn rejects_garbage() {
-            assert!(!is_x86_dll(b"MZ"));
-            assert!(!is_x86_dll(&[0u8; 512]));
-        }
     }
 }

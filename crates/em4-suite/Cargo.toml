@@ -27,7 +27,9 @@ em4-widescreen.workspace = true
 em4-mods.workspace = true
 em4-install.workspace = true
 em4-update.workspace = true
+em4-devkit.workspace = true
 clap.workspace = true
+serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
 nwg = { package = "native-windows-gui", version = "1.0", default-features = false, features = ["file-dialog", "notice", "tabs", "listbox", "combobox", "frame", "textbox", "image-decoder", "list-view", "image-list"] }

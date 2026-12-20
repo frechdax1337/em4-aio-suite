@@ -1,10 +1,11 @@
-//! The plain Win32 window: game selection row, three tabs and a log box.
+//! The plain Win32 window: game selection row, four tabs and a log box.
 
 mod memory_tab;
 mod mods_tab;
 mod patches_tab;
 mod theme;
 mod update_tab;
+mod werkstatt_tab;
 mod widescreen_tab;
 mod widgets;
 mod worker;
@@ -27,6 +28,7 @@ use mods_tab::ModsTab;
 use patches_tab::PatchesTab;
 use theme::Fonts;
 use update_tab::UpdateTab;
+use werkstatt_tab::{WerkstattTab, WorkshopAction};
 use widescreen_tab::WidescreenSection;
 use worker::{Msg, Queue, Reporter};
 
@@ -59,6 +61,8 @@ pub enum Action {
     UpdateCheck,
     UpdateInstall,
     UpdateAutoToggled,
+    /// A button of the workshop tab.
+    Workshop(WorkshopAction),
 }
 
 #[derive(Default)]
@@ -98,6 +102,7 @@ struct App {
     patches: PatchesTab,
     memory: MemorySection,
     widescreen: WidescreenSection,
+    werkstatt: WerkstattTab,
     update: UpdateTab,
     /// Was this copy installed with the setup (so it can update itself)?
     installed: bool,
@@ -188,11 +193,14 @@ impl App {
             &mut app.memory,
             &mut app.widescreen,
         )?;
+        app.werkstatt.build(&app.tabs, lang, &app.fonts)?;
         app.installed = updates::is_installed();
         *app.update_settings.borrow_mut() = UpdateSettings::load();
         let auto_check = app.update_settings.borrow().auto_check;
         app.update
             .build(&app.tabs, lang, app.installed, auto_check)?;
+        // after the last window tab: see `WerkstattTab::build_pages`
+        app.werkstatt.build_pages(lang, &app.fonts)?;
         widgets::output_box(&mut app.log, &app.window, (8, 560), (744, 94))?;
         app.actions = app.collect_actions();
         Ok(Rc::new(app))
@@ -277,6 +285,7 @@ impl App {
         actions.extend(self.memory.actions());
         actions.extend(self.widescreen.actions());
         actions.extend(self.mods.actions());
+        actions.extend(self.werkstatt.actions());
         actions.extend(self.update.actions());
         actions
     }
@@ -310,7 +319,7 @@ impl App {
                 }
             }
             Event::OnWindowClose if handle == self.window.handle => self.on_close(data),
-            _ => {}
+            _ => self.workshop_event(event, handle),
         }
     }
 
@@ -343,6 +352,7 @@ impl App {
             Action::UpdateCheck => self.start_update_check(true),
             Action::UpdateInstall => self.install_update(),
             Action::UpdateAutoToggled => self.save_auto_check(),
+            Action::Workshop(action) => self.workshop_action(action),
             other => self.perform_job(other),
         }
     }
@@ -506,6 +516,7 @@ impl App {
                 Msg::UpdateChecked { result, manual } => self.on_update_checked(result, manual),
                 Msg::UpdateReady(path) => self.on_update_ready(&path),
                 Msg::ModStats { name, stats } => self.mods.show_stats(self.lang, &name, stats),
+                Msg::Workshop(event) => self.on_workshop_event(event),
                 Msg::Finished => self.on_job_finished(),
             }
         }
@@ -570,6 +581,7 @@ impl App {
         if let Err(err) = self.mods.refresh(lang, game.as_ref()) {
             self.log_error(&format!("{}: {err}", tr(lang, Key::CtxMods)));
         }
+        self.werkstatt.refresh(lang, game.as_ref());
         self.on_mod_selection();
         self.apply_enabled();
     }
@@ -583,6 +595,7 @@ impl App {
         self.memory.set_enabled(idle);
         self.mods.set_enabled(idle);
         self.widescreen.apply_enabled(has_game, busy);
+        self.werkstatt.set_enabled(has_game, busy);
         self.browse.set_enabled(!busy);
         self.detect.set_enabled(!busy);
         self.detected.set_enabled(!busy);

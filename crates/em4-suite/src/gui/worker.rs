@@ -33,6 +33,8 @@ pub enum Msg {
         name: String,
         stats: Option<em4_mods::FolderStats>,
     },
+    /// Background work of the workshop tab (live list, console, dumps, test runs).
+    Workshop(em4_suite::workshop::Event),
     /// Always the last message of a job.
     Finished,
 }

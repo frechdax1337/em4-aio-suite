@@ -192,6 +192,126 @@ pub fn output_box(
         .build(out)
 }
 
+/// A drop-down list (`size.1` is the height of the opened list).
+pub fn combo_box<D: std::fmt::Display + Default>(
+    out: &mut nwg::ComboBox<D>,
+    parent: impl Into<ControlHandle>,
+    pos: Pos,
+    size: Size,
+) -> Built {
+    nwg::ComboBox::builder()
+        .parent(parent)
+        .position(pos)
+        .size(size)
+        .flags(nwg::ComboBoxFlags::VISIBLE | nwg::ComboBoxFlags::TAB_STOP)
+        .build(out)
+}
+
+/// A list with column headers and whole-row selection; `columns` are title and width.
+pub fn report_list(
+    out: &mut nwg::ListView,
+    parent: impl Into<ControlHandle>,
+    pos: Pos,
+    size: Size,
+    columns: &[(&str, i32)],
+) -> Built {
+    nwg::ListView::builder()
+        .parent(parent)
+        .position(pos)
+        .size(size)
+        .list_style(nwg::ListViewStyle::Detailed)
+        .flags(
+            nwg::ListViewFlags::VISIBLE
+                | nwg::ListViewFlags::SINGLE_SELECTION
+                | nwg::ListViewFlags::ALWAYS_SHOW_SELECTION
+                | nwg::ListViewFlags::TAB_STOP,
+        )
+        .ex_flags(nwg::ListViewExFlags::FULL_ROW_SELECT)
+        .build(out)?;
+    out.set_headers_enabled(true);
+    for (index, (title, width)) in columns.iter().enumerate() {
+        out.insert_column(nwg::InsertListViewColumn {
+            index: Some(index as i32),
+            fmt: None,
+            width: Some(*width),
+            text: Some((*title).to_owned()),
+        });
+    }
+    Ok(())
+}
+
+/// Scrolls `list` so that row `index` is visible.
+pub fn scroll_to_row(list: &nwg::ListView, index: usize) {
+    const LVM_ENSUREVISIBLE: u32 = 0x1013;
+    if let Some(hwnd) = list.handle.hwnd() {
+        // SAFETY: `hwnd` is the live list view; LVM_ENSUREVISIBLE takes the row index and a
+        // "partial is fine" flag and no pointers.
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW(
+                hwnd.cast(),
+                LVM_ENSUREVISIBLE,
+                index,
+                0,
+            );
+        }
+    }
+}
+
+/// A frame that shows a picture, on the page colour.
+pub fn image_frame(
+    out: &mut nwg::ImageFrame,
+    parent: impl Into<ControlHandle>,
+    pos: Pos,
+    size: Size,
+) -> Built {
+    nwg::ImageFrame::builder()
+        .parent(parent)
+        .position(pos)
+        .size(size)
+        .background_color(PAGE)
+        .build(out)
+}
+
+/// Tabs inside a tab page (pages are added with [`sub_page`]).
+pub fn sub_tabs(
+    out: &mut nwg::TabsContainer,
+    parent: impl Into<ControlHandle>,
+    pos: Pos,
+    size: Size,
+) -> Built {
+    nwg::TabsContainer::builder()
+        .parent(parent)
+        .position(pos)
+        .size(size)
+        .build(out)
+}
+
+/// One page of [`sub_tabs`].
+pub fn sub_page(out: &mut nwg::Tab, tabs: &nwg::TabsContainer, text: &str) -> Built {
+    nwg::Tab::builder().text(text).parent(tabs).build(out)
+}
+
+/// A multi-line text box the user can read and copy from, with scroll bars.
+pub fn text_area(
+    out: &mut nwg::TextBox,
+    parent: impl Into<ControlHandle>,
+    pos: Pos,
+    size: Size,
+) -> Built {
+    nwg::TextBox::builder()
+        .parent(parent)
+        .position(pos)
+        .size(size)
+        .readonly(true)
+        .flags(
+            nwg::TextBoxFlags::VISIBLE
+                | nwg::TextBoxFlags::VSCROLL
+                | nwg::TextBoxFlags::HSCROLL
+                | nwg::TextBoxFlags::AUTOVSCROLL,
+        )
+        .build(out)
+}
+
 pub fn set_checked(checkbox: &nwg::CheckBox, checked: bool) {
     checkbox.set_check_state(if checked {
         nwg::CheckBoxState::Checked
